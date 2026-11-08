@@ -87,7 +87,7 @@ func TestAutoSyncWarnsOnce(t *testing.T) {
 	svc.syncLocked()
 	svc.syncLocked()
 	svc.mu.Unlock()
-	if n := strings.Count(buf.String(), "warning: 1 .docx file(s) skipped"); n != 1 {
+	if n := strings.Count(buf.String(), "warning: 1 document(s) skipped"); n != 1 {
 		t.Fatalf("%d warnings:\n%s", n, buf.String())
 	}
 }

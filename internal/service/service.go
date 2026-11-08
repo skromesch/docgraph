@@ -57,7 +57,7 @@ type Service struct {
 
 	autoSync   bool
 	warnedDocx bool
-	// .docx files pandoc failed on, kept across auto-syncs
+	// documents pandoc failed on, kept across auto-syncs
 	docxFailures map[string]index.Failure
 	lastSync     time.Time
 	LastSync     *index.Summary
@@ -430,13 +430,13 @@ func (s *Service) fileFor(p string) string {
 }
 
 // contentFor returns the text tools read for a document: the file itself, or
-// for a Word document its hidden Markdown, regenerated when it is missing.
+// for a pandoc-converted document its hidden Markdown, regenerated when it is missing.
 func (s *Service) contentFor(p string) ([]byte, error) {
 	full := s.fileFor(p)
 	if full == "" {
 		return nil, fmt.Errorf("file not found on disk: %s", p)
 	}
-	if !convert.IsDocx(p) {
+	if !convert.Needed(p) {
 		return os.ReadFile(full)
 	}
 	hidden := convert.Path(convert.Dir(s.DB.Path), p)
@@ -448,7 +448,7 @@ func (s *Service) contentFor(p string) ([]byte, error) {
 		return nil, fmt.Errorf("the converted text of %s is missing and pandoc was not found; install it (%s) or set convert.pandoc_path in .docgraph/config.yaml",
 			p, convert.InstallHint())
 	}
-	text, err := convert.Docx(pandoc, full)
+	text, err := convert.ToMarkdown(pandoc, full)
 	if err != nil {
 		return nil, err
 	}

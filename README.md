@@ -104,16 +104,17 @@ The menu's ignore editor previews which files a rule would exclude before saving
 | `.md`, `.markdown` | Markdown (ATX/Setext headings, fences, front matter, Azure DevOps `[[_TOC_]]`) | by heading hierarchy, then size |
 | `.puml`, `.plantuml` | PlantUML | one section per `@start…@end` block |
 | `.mmd`, `.mermaid` | Mermaid | whole file |
-| `.txt` | plain text | whole file, split by size |
-| `.docx` | Word, converted to Markdown by [pandoc](https://pandoc.org) | as Markdown (headings from Word heading styles) |
+| `.txt`, `.text`, `README`, `CHANGELOG`, `LICENSE`, `NOTICE`, `AUTHORS`, `CONTRIBUTING` | plain text | whole file, split by size |
+| `.docx`, `.pptx`, `.odt`, `.rtf`, `.epub` | Word, PowerPoint (needs a pandoc with the `pptx` reader: `pandoc --list-input-formats`; one `##` section per slide, speaker notes are not indexed), OpenDocument, RTF, EPUB, converted to Markdown by [pandoc](https://pandoc.org) | as Markdown (headings from heading styles) |
+| `.html`, `.htm`, `.rst`, `.org` | HTML, reStructuredText, Org, converted to Markdown by pandoc | as Markdown |
 
 File names follow the Azure DevOps wiki convention: `Bulk-asset%2Dassignment.md` gets the title `Bulk asset-assignment`. See [docs/CHUNKING.md](docs/CHUNKING.md).
 
-### Word documents
+### Documents converted by pandoc
 
-`.docx` files need [pandoc](https://pandoc.org/installing.html) (`brew install pandoc`, `sudo apt install pandoc`). DocGraph runs `pandoc -f docx -t gfm` and indexes the result: text and tables (as Markdown tables) are searchable, images keep only their alt text. The converted Markdown is kept out of the docs folder, under `.docgraph/converted/`. The tools still name the `.docx` path; line numbers in `search`, `read_document` and `grep` refer to the converted text.
+`.docx`, `.pptx`, `.odt`, `.rtf`, `.epub`, `.html`/`.htm`, `.rst` and `.org` files need [pandoc](https://pandoc.org/installing.html) (`brew install pandoc`, `sudo apt install pandoc`). DocGraph runs `pandoc -f <format> -t gfm-raw_html` and indexes the result: text and tables (as Markdown tables) are searchable, images keep only their alt text. The converted Markdown is kept out of the docs folder, under `.docgraph/converted/`. The tools still name the original path; line numbers in `search`, `read_document` and `grep` refer to the converted text.
 
-Without pandoc, `.docx` files are skipped with a warning and picked up by the next sync once pandoc is available; an already indexed version stays searchable meanwhile. Word lock files (`~$*`) are ignored by default, and the MCP server retries a `.docx` that pandoc failed on only after the file changes. If pandoc is not on `PATH`, set `convert.pandoc_path` (the menu has an entry for it). `docgraph stats --unindexed` lists every file that is not indexed, with the reason (`extension`, `ignored: <pattern>`, `excluded dir`, `pandoc missing`, `not indexed (failed or pending sync)`).
+Without pandoc, these files are skipped with a warning and picked up by the next sync once pandoc is available; an already indexed version stays searchable meanwhile. Word lock files (`~$*`) are ignored by default, and the MCP server retries a document that pandoc failed on only after the file changes. If pandoc is not on `PATH`, set `convert.pandoc_path` (the menu has an entry for it). `docgraph stats --unindexed` lists every file that is not indexed, with the reason (`extension`, `ignored: <pattern>`, `excluded dir`, `pandoc missing`, `not indexed (failed or pending sync)`).
 
 ## Configuration
 
@@ -125,7 +126,10 @@ index:
   max_tokens: 480           # sections above this are split (e5 input limit is 512)
   overlap_tokens: 60
   min_section_tokens: 0     # >0: merge tiny subsections into their parent
-  extensions: [.md, .markdown, .puml, .plantuml, .mmd, .mermaid, .txt, .docx]
+  # ".md" matches a suffix; an entry without a dot ("README") matches a file name without suffix
+  extensions: [.md, .markdown, .puml, .plantuml, .mmd, .mermaid, .txt, .text,
+               .docx, .pptx, .odt, .rtf, .epub, .html, .htm, .rst, .org,
+               README, CHANGELOG, LICENSE, NOTICE, AUTHORS, CONTRIBUTING]
   ignore: [CLAUDE.md, AGENTS.md, .claude/, …]   # gitignore patterns (+ <root>/.docgraphignore)
   exclude_dirs: [.git, .docgraph, .venv, node_modules, __pycache__]
 embedding:
@@ -153,7 +157,7 @@ convert:
   pandoc_path: ""           # empty = pandoc from PATH
 ```
 
-A `config.yaml` written by an older version lists `extensions` explicitly, and a list replaces the default: add `.docx` there to index Word documents.
+A `config.yaml` written by an older version lists `extensions` explicitly, and a list replaces the default: add the new extensions (`.docx`, `.odt`, `.rst`, `README`, …) there to index them.
 
 Switching `embedding.model`, or to and from int8, requires `docgraph index --rebuild`; vectors from different models are never mixed. fp32 and fp16 vectors are interchangeable.
 

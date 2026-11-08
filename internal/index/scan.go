@@ -108,7 +108,7 @@ func scanIgnore(root string, extensions, excludeDirs []string, ig Ignore) (map[s
 		if !d.Type().IsRegular() && d.Type()&fs.ModeSymlink == 0 {
 			return nil
 		}
-		if exts[strings.ToLower(parse.Suffix(d.Name()))] && !ig.Match(rel, false) {
+		if exts[parse.Key(d.Name())] && !ig.Match(rel, false) {
 			out[rel] = p
 		}
 		return nil

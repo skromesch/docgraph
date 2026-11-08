@@ -157,7 +157,7 @@ func (m *menu) status() ([]choice, error) {
 	}
 	opts = append(opts,
 		choice{"Model and ONNX Runtime: status / download", "model"},
-		choice{"Pandoc (Word .docx support): status / path", "pandoc"},
+		choice{"Pandoc (.docx, .pptx, .odt, .rtf, .epub, .html, .rst, .org): status / path", "pandoc"},
 		choice{"Register the MCP server with Claude Code", "register"},
 		choice{"Quit", "quit"})
 	return opts, nil
@@ -301,7 +301,7 @@ func pandocStatus(cfg config.Config) string {
 	if p, err := convert.FindPandoc(cfg.Convert.PandocPath); err == nil {
 		return "Pandoc: ✓ " + p
 	}
-	return "Pandoc: ✗ not found (" + convert.InstallHint() + "); .docx files are skipped"
+	return "Pandoc: ✗ not found (" + convert.InstallHint() + "); .docx, .pptx, .odt, .rtf, .epub, .html, .rst, .org files are skipped"
 }
 
 // pandocMenu shows where pandoc was found and saves convert.pandoc_path.

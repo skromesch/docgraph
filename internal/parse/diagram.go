@@ -101,7 +101,7 @@ func (Mermaid) Parse(p, text string) Document {
 type Text struct{}
 
 func (Text) Type() string         { return "text" }
-func (Text) Extensions() []string { return []string{".txt"} }
+func (Text) Extensions() []string { return []string{".txt", ".text"} }
 
 func (Text) Parse(p, text string) Document {
 	title := TitleFromPath(p)
@@ -114,15 +114,18 @@ func (Text) Parse(p, text string) Document {
 	return Document{Title: title, Type: "text", Sections: sections}
 }
 
-// Docx parses the Markdown that pandoc made from a Word document (see
+// Converted parses the Markdown that pandoc made from a document (see
 // internal/convert); only the document type differs from Markdown.
-type Docx struct{}
+type Converted struct {
+	Kind string
+	Exts []string
+}
 
-func (Docx) Type() string         { return "docx" }
-func (Docx) Extensions() []string { return []string{".docx"} }
+func (c Converted) Type() string         { return c.Kind }
+func (c Converted) Extensions() []string { return c.Exts }
 
-func (Docx) Parse(p, text string) Document {
+func (c Converted) Parse(p, text string) Document {
 	d := Markdown{}.Parse(p, text)
-	d.Type = "docx"
+	d.Type = c.Kind
 	return d
 }

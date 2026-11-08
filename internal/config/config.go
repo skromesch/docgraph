@@ -24,7 +24,7 @@ type Index struct {
 	MaxTokens        int      `yaml:"max_tokens"`
 	OverlapTokens    int      `yaml:"overlap_tokens"`
 	MinSectionTokens int      `yaml:"min_section_tokens"`
-	Extensions       []string `yaml:"extensions"`
+	Extensions       []string `yaml:"extensions"` // ".md" = suffix; "README" = a file name without suffix
 	Ignore           []string `yaml:"ignore"`
 	ExcludeDirs      []string `yaml:"exclude_dirs"`
 }
@@ -90,7 +90,9 @@ func Default() Config {
 	return Config{
 		Index: Index{
 			TargetTokens: 400, MaxTokens: 480, OverlapTokens: 60,
-			Extensions:  []string{".md", ".markdown", ".puml", ".plantuml", ".mmd", ".mermaid", ".txt", ".docx"},
+			Extensions: []string{".md", ".markdown", ".puml", ".plantuml", ".mmd", ".mermaid", ".txt", ".text",
+				".docx", ".pptx", ".odt", ".rtf", ".epub", ".html", ".htm", ".rst", ".org",
+				"README", "CHANGELOG", "LICENSE", "NOTICE", "AUTHORS", "CONTRIBUTING"},
 			Ignore:      append(append([]string{}, AgentIgnore...), WordLockFile),
 			ExcludeDirs: []string{".git", ".docgraph", ".venv", "node_modules", "__pycache__"},
 		},

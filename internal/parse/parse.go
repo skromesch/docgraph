@@ -48,11 +48,33 @@ func init() {
 	register(PlantUML{})
 	register(Mermaid{})
 	register(Text{})
-	register(Docx{})
+	register(Converted{"docx", []string{".docx"}})
+	register(Converted{"pptx", []string{".pptx"}})
+	register(Converted{"odt", []string{".odt"}})
+	register(Converted{"rtf", []string{".rtf"}})
+	register(Converted{"epub", []string{".epub"}})
+	register(Converted{"html", []string{".html", ".htm"}})
+	register(Converted{"rst", []string{".rst"}})
+	register(Converted{"org", []string{".org"}})
 }
 
-// For returns the parser for a path by its (lower-cased) suffix, or nil.
-func For(p string) Parser { return registry[strings.ToLower(Suffix(p))] }
+// For returns the parser for a path by its (lower-cased) suffix, or nil. A file
+// without a suffix (README, CHANGELOG) is plain text.
+func For(p string) Parser {
+	if Suffix(p) == "" {
+		return Text{}
+	}
+	return registry[strings.ToLower(Suffix(p))]
+}
+
+// Key is what an index.extensions entry matches: the lower-cased suffix, or
+// for a file without one, its lower-cased name (an entry without a leading dot).
+func Key(name string) string {
+	if s := Suffix(name); s != "" {
+		return strings.ToLower(s)
+	}
+	return strings.ToLower(path.Base(name))
+}
 
 // Suffix mirrors PurePosixPath(p).suffix.
 func Suffix(p string) string {

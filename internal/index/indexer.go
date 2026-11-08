@@ -21,7 +21,7 @@ import (
 
 type Summary struct {
 	Scanned, Unchanged, Modified, New, Deleted, Failed int
-	Skipped                                            int      // .docx left out: no pandoc
+	Skipped                                            int      // pandoc documents left out: no pandoc
 	SkippedDocx                                        []string // their paths
 	ChunksCreated, ChunksEmbedded, EmbeddingsReused    int
 	Seconds                                            float64
@@ -48,8 +48,8 @@ type Indexer struct {
 	Cfg        config.Config
 	Embedder   embed.Embedder // nil: BM25 only; chunks stay pending for a later run
 	Count      chunk.Counter
-	ConvertDir string // hidden Markdown of .docx files
-	Pandoc     string // "" = not available: .docx files are skipped
+	ConvertDir string // hidden Markdown of pandoc-converted documents
+	Pandoc     string // "" = not available: pandoc documents are skipped
 	// Failures remembers .docx files pandoc failed on, so a long-lived caller
 	// (the MCP server's auto-sync) retries one only after it changes. nil = off.
 	Failures map[string]Failure
@@ -131,7 +131,7 @@ func (ix *Indexer) Index(root string, progress Progress, quickCheck bool) (Summa
 			continue
 		}
 		text := textutil.DecodeFile(raw)
-		if convert.IsDocx(rel) {
+		if convert.Needed(rel) {
 			if ix.Pandoc == "" { // keep any indexed version until pandoc is back
 				s.Skipped++
 				s.SkippedDocx = append(s.SkippedDocx, rel)
@@ -142,7 +142,7 @@ func (ix *Indexer) Index(root string, progress Progress, quickCheck bool) (Summa
 				s.Errors = append(s.Errors, f.Err)
 				continue
 			}
-			if text, err = ix.convertDocx(rel, full); err != nil {
+			if text, err = ix.convertDoc(rel, full); err != nil {
 				msg := fmt.Sprintf("%s: %v", rel, err)
 				if ix.Failures != nil {
 					ix.Failures[rel] = Failure{st.Size(), Mtime(st), msg}
@@ -179,7 +179,7 @@ func (ix *Indexer) Index(root string, progress Progress, quickCheck bool) (Summa
 		if err := ix.DB.Tx(func(tx *store.Tx) error { return ix.deleteDocument(tx, id) }); err != nil {
 			return s, err
 		}
-		if convert.IsDocx(rel) {
+		if convert.Needed(rel) {
 			os.Remove(convert.Path(ix.ConvertDir, rel))
 		}
 		s.Deleted++
@@ -347,10 +347,10 @@ func (ix *Indexer) embedPending(progress Progress) (int, int, error) {
 	return len(todo), len(todoRows) - len(todo), err
 }
 
-// convertDocx runs pandoc and writes the hidden Markdown atomically; the
+// convertDoc runs pandoc and writes the hidden Markdown atomically; the
 // returned text is what gets indexed and what read_document serves.
-func (ix *Indexer) convertDocx(rel, full string) (string, error) {
-	text, err := convert.Docx(ix.Pandoc, full)
+func (ix *Indexer) convertDoc(rel, full string) (string, error) {
+	text, err := convert.ToMarkdown(ix.Pandoc, full)
 	if err != nil {
 		return "", err
 	}

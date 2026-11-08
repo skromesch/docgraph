@@ -63,3 +63,16 @@ func TestMarkdownEdgeCases(t *testing.T) {
 		}
 	}
 }
+
+func TestPlainTextNames(t *testing.T) {
+	for name, key := range map[string]string{"a/README": "readme", "notes.TEXT": ".text", "x.txt": ".txt", ".env": ".env"} {
+		if got := Key(name); got != key {
+			t.Errorf("Key(%q) = %q, want %q", name, got, key)
+		}
+	}
+	for _, name := range []string{"a/README", "CHANGELOG", "notes.text"} {
+		if p := For(name); p == nil || p.Type() != "text" {
+			t.Errorf("For(%q) is not the text parser", name)
+		}
+	}
+}

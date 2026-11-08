@@ -1,5 +1,6 @@
-// Package convert turns Word documents into hidden Markdown with pandoc, so the
-// Markdown parser can index them. The converted files live under
+// Package convert turns documents pandoc can read (Word, PowerPoint, OpenDocument, RTF,
+// EPUB, HTML, reStructuredText, Org) into hidden Markdown, so the Markdown
+// parser can index them. The converted files live under
 // .docgraph/converted/ and are never part of the documentation folder.
 package convert
 
@@ -42,13 +43,25 @@ var (
 	imgTag  = regexp.MustCompile(`<img\b[^>]*?(?:alt="([^"]*)")?[^>]*>`)
 )
 
-// Docx converts a .docx file to GitHub-flavored Markdown with LF line ends.
+// Formats maps a converted suffix to its pandoc reader.
+var Formats = map[string]string{
+	".docx": "docx", ".pptx": "pptx", ".odt": "odt", ".rtf": "rtf", ".epub": "epub",
+	".html": "html", ".htm": "html", ".rst": "rst", ".org": "org",
+}
+
+// Format is the pandoc reader for a document path, or "" when it is not converted.
+func Format(rel string) string { return Formats[strings.ToLower(filepath.Ext(rel))] }
+
+// Needed reports whether a document path is indexed through pandoc.
+func Needed(rel string) bool { return Format(rel) != "" }
+
+// ToMarkdown converts a file to GitHub-flavored Markdown with LF line ends.
 // Images keep only their alt text (an image without one is dropped).
-func Docx(pandoc, file string) (string, error) {
+func ToMarkdown(pandoc, file string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
 	defer cancel()
 	var stderr strings.Builder
-	cmd := exec.CommandContext(ctx, pandoc, "-f", "docx", "-t", "gfm", "--wrap=none", file)
+	cmd := exec.CommandContext(ctx, pandoc, "-f", Format(file), "-t", "gfm-raw_html", "--wrap=none", file)
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
@@ -62,9 +75,6 @@ func Docx(pandoc, file string) (string, error) {
 	text = imageRE.ReplaceAllString(text, "$1")
 	return imgTag.ReplaceAllString(text, "$1"), nil
 }
-
-// IsDocx reports whether a document path is a Word document.
-func IsDocx(rel string) bool { return strings.EqualFold(filepath.Ext(rel), ".docx") }
 
 // Dir is the converted-files folder next to the database.
 func Dir(dbPath string) string { return filepath.Join(filepath.Dir(dbPath), "converted") }
@@ -83,9 +93,9 @@ func InstallHint() string {
 	return "see https://pandoc.org/installing.html"
 }
 
-// Warning is the one-line notice for n skipped Word documents.
+// Warning is the one-line notice for n documents skipped for lack of pandoc.
 func Warning(n int) string {
-	return fmt.Sprintf("warning: %d .docx file(s) skipped: pandoc not found. Install it (%s) or set convert.pandoc_path in .docgraph/config.yaml",
+	return fmt.Sprintf("warning: %d document(s) skipped (.docx, .pptx, .odt, .rtf, .epub, .html, .rst, .org need pandoc): pandoc not found. Install it (%s) or set convert.pandoc_path in .docgraph/config.yaml",
 		n, InstallHint())
 }
 

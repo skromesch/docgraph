@@ -54,12 +54,12 @@ func ListUnindexed(root string, cfg config.Config, pandocFound bool, indexed map
 			return nil
 		}
 		switch pat, ignored := ig.MatchPattern(rel, false); {
-		case !exts[strings.ToLower(parse.Suffix(d.Name()))]:
+		case !exts[parse.Key(d.Name())]:
 			out = append(out, Unindexed{rel, "extension"})
 		case ignored:
 			out = append(out, Unindexed{rel, "ignored: " + pat})
 		case indexed[rel]:
-		case convert.IsDocx(rel) && !pandocFound:
+		case convert.Needed(rel) && !pandocFound:
 			out = append(out, Unindexed{rel, "pandoc missing"})
 		default:
 			out = append(out, Unindexed{rel, "not indexed (failed or pending sync)"})
