@@ -2,17 +2,19 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/skromesch/docgraph/internal/model"
 	"github.com/skromesch/docgraph/internal/search"
+	"github.com/skromesch/docgraph/internal/service"
 	"github.com/skromesch/docgraph/internal/store"
 )
 
 func searchCmd() *cobra.Command {
-	var mode string
+	var mode, expand string
 	var topK, preview int
 	cmd := &cobra.Command{
 		Use:   "search QUERY",
@@ -27,11 +29,14 @@ func searchCmd() *cobra.Command {
 			if mode == "" {
 				mode = cfg.Search.Mode
 			}
+			if !slices.Contains(service.ExpandModes, expand) {
+				return fmt.Errorf("expand %q is not available (%s)", expand, strings.Join(service.ExpandModes, ", "))
+			}
 			k := topK
 			if k <= 0 {
 				k = cfg.Search.TopK
 			}
-			bm25 := &search.BM25{DB: db, Cfg: cfg.Search.BM25}
+			bm25 := &search.BM25{DB: db, Cfg: cfg.Search.BM25, Opts: search.OptsFrom(cfg.Search)}
 			var results []model.SearchResult
 			switch mode {
 			case "keyword":
@@ -46,6 +51,7 @@ func searchCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				vec.Opts = search.OptsFrom(cfg.Search)
 				if mode == "semantic" {
 					results, err = vec.Search(args[0], k)
 				} else {
@@ -63,22 +69,37 @@ func searchCmd() *cobra.Command {
 			if len(results) == 0 {
 				fmt.Println("No results.")
 			}
+			byRank := map[int]model.SearchResult{}
 			for _, r := range results {
-				text := strings.Join(strings.Fields(r.Content), " ")
-				snippet := text
-				if rs := []rune(text); len(rs) > preview {
-					snippet = string(rs[:preview]) + "…"
+				byRank[r.Rank] = r
+			}
+			for _, b := range service.New(db, cfg, "").Expand(results, expand) {
+				best := byRank[b.Ranks[0]]
+				nums := make([]string, len(b.Ranks))
+				for i, n := range b.Ranks {
+					nums[i] = fmt.Sprint(n)
 				}
-				fmt.Printf("\x1b[1m%d. %s\x1b[0m\n", r.Rank, r.DocumentPath)
-				fmt.Printf("   %s\n   lines %d-%d\n   score: %.4f%s\n   %s\n\n",
-					r.HeadingPath, r.StartLine, r.EndLine, r.Score, ranks(r), snippet)
+				snippet := b.Text
+				if preview > 0 {
+					snippet = strings.Join(strings.Fields(b.Text), " ")
+					if rs := []rune(snippet); len(rs) > preview {
+						snippet = string(rs[:preview]) + "…"
+					}
+				}
+				fmt.Printf("\x1b[1m%s. %s\x1b[0m\n", strings.Join(nums, ", "), b.Path)
+				fmt.Printf("   %s\n   lines %d-%d\n   score: %.4f%s\n   %s\n", b.Section, b.Start, b.End, best.Score, ranks(best), snippet)
+				if b.Note != "" {
+					fmt.Printf("   %s\n", b.Note)
+				}
+				fmt.Println()
 			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&mode, "mode", "m", "", "keyword | semantic | hybrid (default from config)")
 	cmd.Flags().IntVarP(&topK, "top-k", "k", 0, "Number of results.")
-	cmd.Flags().IntVar(&preview, "preview", 200, "Preview length in characters.")
+	cmd.Flags().IntVar(&preview, "preview", 200, "Preview length in characters (0 = the whole text).")
+	cmd.Flags().StringVarP(&expand, "expand", "e", service.ExpandSection, "What each hit returns: "+strings.Join(service.ExpandModes, " | "))
 	return cmd
 }
 

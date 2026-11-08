@@ -59,6 +59,12 @@ func TestMCPTools(t *testing.T) {
 	if out := call("search", map[string]any{"query": "alma"}); !strings.HasPrefix(out, "[1] A.md:1-3") {
 		t.Fatalf("search: %q", out)
 	}
+	if out := call("search", map[string]any{"query": "alma", "expand": "none"}); !strings.HasPrefix(out, "[1] A.md:1-3") {
+		t.Fatalf("search expand=none: %q", out)
+	}
+	if out := call("search", map[string]any{"query": "alma", "expand": "all"}); !strings.HasPrefix(out, "Unknown expand 'all'") {
+		t.Fatalf("search expand=all: %q", out)
+	}
 	if out := call("read_document", map[string]any{"path": "A.md", "start_line": 3}); out != "A.md (lines 3-3 of 3)\n\nalma" {
 		t.Fatalf("read: %q", out)
 	}

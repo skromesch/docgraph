@@ -592,7 +592,7 @@ func (m *menu) trySearch() error {
 		return err
 	}
 	defer db.Close()
-	bm25 := &search.BM25{DB: db, Cfg: m.cfg.Search.BM25}
+	bm25 := &search.BM25{DB: db, Cfg: m.cfg.Search.BM25, Opts: search.OptsFrom(m.cfg.Search)}
 	run := bm25.Search
 	if model, rt := m.modelState(); model && rt {
 		e, err := m.deps.NewEmbedder(m.cfg)
@@ -604,6 +604,7 @@ func (m *menu) trySearch() error {
 		if err != nil {
 			return err
 		}
+		vec.Opts = search.OptsFrom(m.cfg.Search)
 		run = (&search.Hybrid{BM25: bm25, Vector: vec, Cfg: m.cfg.Search}).Search
 	} else {
 		m.ui.printf("(keyword search: the model is not installed)\n")

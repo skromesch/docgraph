@@ -11,10 +11,14 @@ import (
 )
 
 const Instructions = "Search the project's documentation (an Azure DevOps wiki, mostly Hungarian). " +
-	"Start with `search`: it returns whole sections with path, line range and heading path, " +
-	"which is often enough to answer. Each first hit of a file also lists the file's other " +
-	"sections with line ranges: if the answer may span them (procedures, step lists, setup " +
-	"guides), read those lines or the whole file with `read_document`. Use `list_documents` " +
+	"Start with `search`: by default each hit is its whole section (expand='section'), with path, " +
+	"line range and heading path, which is often enough to answer. Use expand='parent' when a hit is a " +
+	"subsection (a step, a field) and you need its parent's introduction, expand='neighbors' for long " +
+	"text without headings (plain text, converted documents), and expand='none' to skim many short hits. " +
+	"Hits of one section are merged into one block that names all their ranks; a block that hit the size " +
+	"limit ends with the line range to read with `read_document`. Each first hit of a file also lists " +
+	"the file's other sections with line ranges: if the answer may span them (procedures, step lists, " +
+	"setup guides), read those lines or the whole file with `read_document`. Use `list_documents` " +
 	"to browse. If the hits look off-topic, retry with different wording or in the other language " +
 	"(English <-> Hungarian): some pages are written in English, others in Hungarian. " +
 	"Hybrid results start with a confidence label; on 'low', rephrase or grep before answering. " +
@@ -26,9 +30,10 @@ const Instructions = "Search the project's documentation (an Azure DevOps wiki, 
 	"of a term; then read around the hit with `read_document`. Cite answers as path:start-end."
 
 type SearchIn struct {
-	Query string `json:"query" jsonschema:"Hungarian or English; a natural question or an exact identifier"`
-	Mode  string `json:"mode,omitempty" jsonschema:"default | hybrid | keyword | semantic (default: hybrid)"`
-	TopK  int    `json:"top_k,omitempty" jsonschema:"number of sections to return (default 8, max 20)"`
+	Query  string `json:"query" jsonschema:"Hungarian or English; a natural question or an exact identifier"`
+	Mode   string `json:"mode,omitempty" jsonschema:"default | hybrid | keyword | semantic (default: hybrid)"`
+	TopK   int    `json:"top_k,omitempty" jsonschema:"number of sections to return (default 8, max 20)"`
+	Expand string `json:"expand,omitempty" jsonschema:"what each hit returns: section (default; the whole section) | parent (the section plus its parent's introduction) | neighbors (the matching passage and the passages before and after it) | none (only the matching passage)"`
 }
 
 type ReadIn struct {
@@ -60,7 +65,7 @@ func Build(svc *service.Service, version string) *mcp.Server {
 
 	mcp.AddTool(server, &mcp.Tool{Name: "search", Description: "Search documentation sections. Queries may be " +
 		"Hungarian or English, natural questions or exact identifiers. Returns the top sections, best first, " +
-		"each with path:lines, heading path and full section text. If nothing relevant comes back, rephrase " +
+		"each with path:lines, heading path and full section text (see expand). If nothing relevant comes back, rephrase " +
 		"or translate the query (pages are mixed Hungarian/English) before concluding it is undocumented."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in SearchIn) (*mcp.CallToolResult, any, error) {
 			mode := in.Mode
@@ -71,7 +76,7 @@ func Build(svc *service.Service, version string) *mcp.Server {
 			if k == 0 {
 				k = 8
 			}
-			return text(svc.Search(in.Query, mode, k)), nil, nil
+			return text(svc.Search(in.Query, mode, k, in.Expand)), nil, nil
 		})
 
 	mcp.AddTool(server, &mcp.Tool{Name: "read_document", Description: "Read an indexed document (or a line range " +

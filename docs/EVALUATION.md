@@ -34,9 +34,13 @@ docgraph eval DATASET                                    # keyword, semantic and
 docgraph eval DATASET --modes hybrid --set search.rrf.k=20 --set search.bm25.prefix_len=5
 docgraph eval DATASET --failures hybrid                  # misses (rank > 3) with their top-3 results
 docgraph eval DATASET -o results.json                    # full per-query results
+docgraph eval DATASET --expand all                       # response size and section coverage per expand mode
+docgraph eval DATASET --set 'search.path_weights={"Archive/": 0.5}'
 ```
 
-`--set` overrides any `search.*` setting for the run without touching the config file. Settings under `index.*` or `embedding.*` change the index itself: try them on a copy of the project.
+`--set` overrides any `search.*` setting for the run without touching the config file.
+
+`--expand` (comma separated modes, or `all`) runs each query once at `--expand-top-k` (default 8, the MCP default) and reports, per search and expand mode, the response size in tokens (mean, median, max), **coverage** (the share of queries with `expected_sections` whose response holds the whole own text of an expected section) and the share of blocks cut by the size limit. Expansion does not change the ranking, so Recall@k and MRR are the same with any expand mode. Settings under `index.*` or `embedding.*` change the index itself: try them on a copy of the project.
 
 ## Results that shaped the defaults
 

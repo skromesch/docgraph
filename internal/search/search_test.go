@@ -59,7 +59,7 @@ func TestBM25Golden(t *testing.T) {
 	for _, q := range queries {
 		out[q] = map[string]variant{}
 		for name, cfg := range bm25Variants {
-			hs, err := (&BM25{db, cfg}).SearchRowids(q, 30)
+			hs, err := (&BM25{DB: db, Cfg: cfg}).SearchRowids(q, 30)
 			if err != nil {
 				t.Fatalf("%q: %v", q, err)
 			}
@@ -78,7 +78,7 @@ func TestHybridGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Default().Search
-	h := &Hybrid{&BM25{db, cfg.BM25}, vec, cfg}
+	h := &Hybrid{&BM25{DB: db, Cfg: cfg.BM25}, vec, cfg}
 	type result struct {
 		ChunkID string         `json:"chunk_id"`
 		Score   float64        `json:"score"`

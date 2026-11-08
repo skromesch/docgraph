@@ -39,6 +39,28 @@ Raw BM25 and cosine values are never combined, because their scales are unrelate
 
 **Worked example** (k = 60): a chunk ranked bm25 #2 and vector #1 scores `1/62 + 1/61 = 0.03252`. A chunk ranked only bm25 #1 scores `1/61 = 0.01639`.
 
+## After fusion: path weights and one hit per section
+
+Each retriever's list (and the fused hybrid list) is post-processed before it is cut to `top_k`, on `3 × top_k` candidates:
+
+1. **Path weights** (`search.path_weights`, empty by default): the score of a hit whose document path starts with a configured prefix is multiplied by its weight (longest prefix wins, otherwise 1), then the list is re-sorted (stable). This suits wikis where archived analyses or design drafts repeat the official pages: on the 52-query dataset below, `{archived analyses: 0.5, design docs: 0.85}` raised hybrid section MRR from 0.691 to 0.731 and R@10 from 0.827 to 0.904 with no query getting worse; in an agent benchmark (20 questions) answers scored the same and used 17% fewer tokens. The prefixes are specific to that wiki, which is why the default is empty.
+2. **One hit per section** (`search.dedup_sections`, on by default): the parts of a split section count as one section; only the best-ranked part stays. Measured effect on ranking was neutral; it keeps the default `section` expansion from spending result slots on the same text.
+
+## Expand: what a hit returns
+
+The ranking works on chunks (≤ 480 tokens, the e5 window); `expand` only widens what is returned for each hit, it never changes the order:
+
+| `expand` | Lines returned |
+|---|---|
+| `none` | the chunk |
+| `section` (default) | every part of the chunk's section |
+| `parent` | the section and its parent section's introduction |
+| `neighbors` | the chunk and the chunks before and after it |
+
+The text comes from the file's lines (for pandoc-converted documents, the converted Markdown), so `path:start-end` matches `read_document`. Overlapping or adjacent ranges of one document merge into one block that lists all its ranks. Each hit is cut to ~1500 tokens around its own lines before merging, and a response stops at ~8000 tokens; a cut block ends with `(truncated: read lines X-Y with read_document)`. If the file no longer matches the index, the hit falls back to the indexed text with a note.
+
+On the 52-query dataset (hybrid, top 8), a whole expected section was in the response for 78.7% of queries with `none` and 85.1% with `section`, at about 1900 vs 2900 tokens per response; `parent` and `neighbors` added no coverage.
+
 ## Observed behaviour (a 332-file Hungarian wiki, 52-query dataset)
 
 - Hybrid beats either retriever alone on every chunking variant. See [EVALUATION.md](EVALUATION.md).

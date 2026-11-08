@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -69,7 +70,7 @@ func New(db *store.DB, cfg config.Config, sourceRoot string) *Service {
 	if sourceRoot == "" {
 		sourceRoot, _ = db.GetMeta("source_root")
 	}
-	s := &Service{DB: db, Cfg: cfg, SourceRoot: sourceRoot, bm25: &search.BM25{DB: db, Cfg: cfg.Search.BM25},
+	s := &Service{DB: db, Cfg: cfg, SourceRoot: sourceRoot, bm25: &search.BM25{DB: db, Cfg: cfg.Search.BM25, Opts: search.OptsFrom(cfg.Search)},
 		ready: make(chan struct{}), syncPeriod: SyncInterval}
 	return s
 }
@@ -90,6 +91,7 @@ func (s *Service) setEmbedderLocked(e embed.Embedder) error {
 	if err != nil {
 		return err
 	}
+	v.Opts = search.OptsFrom(s.Cfg.Search)
 	s.embedder, s.vector = e, v
 	s.hybrid = &search.Hybrid{BM25: s.bm25, Vector: v, Cfg: s.Cfg.Search}
 	return nil
@@ -174,14 +176,15 @@ func (s *Service) maybeSync() {
 // -- tools ----------------------------------------------------------------------
 
 // Search: mode "" = hybrid when the model is loaded, else keyword.
-func (s *Service) Search(query, mode string, topK int) string {
+// Search runs a query; expand ("" = section) sets what each hit returns.
+func (s *Service) Search(query, mode string, topK int, expand string) string {
 	if mode != "keyword" && !s.waitReady() {
 		mode = "keyword" // model still loading (or stuck): answer with BM25 rather than hang
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.maybeSync()
-	return s.search(query, mode, topK)
+	return s.search(query, mode, topK, expand)
 }
 
 func (s *Service) ReadDocument(p string, startLine, endLine int) string {
@@ -198,8 +201,14 @@ func (s *Service) ListDocuments(glob string) string {
 	return s.listDocuments(glob)
 }
 
-func (s *Service) search(query, mode string, topK int) string {
+func (s *Service) search(query, mode string, topK int, expand string) string {
 	topK = max(1, min(topK, MaxTopK))
+	if expand == "" {
+		expand = ExpandSection
+	}
+	if !slices.Contains(ExpandModes, expand) {
+		return fmt.Sprintf("Unknown expand '%s'. Use none, section, parent or neighbors.", expand)
+	}
 	if mode == "" || mode == "default" {
 		mode = "hybrid"
 	}
@@ -227,22 +236,21 @@ func (s *Service) search(query, mode string, topK int) string {
 	if len(results) == 0 && mode != "hybrid" {
 		return "No results."
 	}
-	shown := map[[2]string]bool{}
-	for _, r := range results {
-		shown[[2]string{r.DocumentPath, r.HeadingPath}] = true
+	spans := s.expandResults(results, expand)
+	shown := map[string][][2]int{}
+	for _, sp := range spans {
+		shown[sp.doc] = append(shown[sp.doc], sp.full)
 	}
 	seen := map[string]bool{}
-	blocks := make([]string, 0, len(results))
-	for _, r := range results {
-		block := fmt.Sprintf("[%d] %s:%d-%d\nSection: %s\n\n%s", r.Rank, r.DocumentPath, r.StartLine, r.EndLine,
-			r.HeadingPath, strings.TrimSpace(r.Content))
-		if !seen[r.DocumentPath] {
-			seen[r.DocumentPath] = true
-			if others := s.otherSections(r.DocumentPath, shown); others != "" {
-				block += "\n\n(Other sections in this file: " + others + ")"
+	blocks := make([]string, len(spans))
+	for i, b := range s.renderSpans(spans) {
+		blocks[i] = b.String()
+		if !seen[b.Path] {
+			seen[b.Path] = true
+			if others := s.otherSections(b.Path, shown[b.Path]); others != "" {
+				blocks[i] += "\n\n(Other sections in this file: " + others + ")"
 			}
 		}
-		blocks = append(blocks, block)
 	}
 	if mode != "hybrid" {
 		return strings.Join(blocks, "\n\n---\n\n")
@@ -268,7 +276,7 @@ func (s *Service) search(query, mode string, topK int) string {
 
 // otherSections lists sibling sections not in the results, so the agent knows
 // what it has not seen (e.g. the Backup step next to a retrieved Restore step).
-func (s *Service) otherSections(docPath string, shown map[[2]string]bool) string {
+func (s *Service) otherSections(docPath string, shown [][2]int) string {
 	rows, err := s.DB.Conn.Query("SELECT c.heading_path, MIN(c.start_line), MAX(c.end_line) FROM chunks c "+
 		"JOIN documents d ON d.id = c.document_id WHERE d.path = ? "+
 		"GROUP BY c.heading_path ORDER BY MIN(c.start_line)", docPath)
@@ -281,7 +289,7 @@ func (s *Service) otherSections(docPath string, shown map[[2]string]bool) string
 		var hp string
 		var a, b int
 		rows.Scan(&hp, &a, &b)
-		if shown[[2]string{docPath, hp}] {
+		if slices.ContainsFunc(shown, func(r [2]int) bool { return r[0] <= a && b <= r[1] }) {
 			continue
 		}
 		parts := strings.Split(hp, " > ")

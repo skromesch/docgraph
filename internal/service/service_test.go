@@ -38,7 +38,7 @@ func call(svc *Service, tool string, a map[string]any) string {
 	}
 	switch tool {
 	case "search":
-		return svc.Search(str("query"), str("mode"), num("top_k", 8))
+		return svc.Search(str("query"), str("mode"), num("top_k", 8), str("expand"))
 	case "read_document":
 		return svc.ReadDocument(str("path"), num("start_line", 1), num("end_line", 0))
 	case "list_documents":
@@ -128,20 +128,20 @@ func TestAutoSyncAndBackgroundLoading(t *testing.T) {
 	gate := make(chan struct{})
 	svc.LoadModelInBackground(func() (embed.Embedder, error) { <-gate; return nil, nil })
 	// keyword search does not wait for the model; auto-sync indexes the new root
-	if out := svc.Search("alma", "keyword", 5); !strings.HasPrefix(out, "[1] A.md:1-3") {
+	if out := svc.Search("alma", "keyword", 5, ""); !strings.HasPrefix(out, "[1] A.md:1-3") {
 		t.Fatalf("got %q", out)
 	}
 	os.WriteFile(filepath.Join(root, "B.md"), []byte("# B\n\nquarkcloud\n"), 0o644)
-	if out := svc.Search("quarkcloud", "keyword", 5); !strings.HasPrefix(out, "[1] B.md:") {
+	if out := svc.Search("quarkcloud", "keyword", 5, ""); !strings.HasPrefix(out, "[1] B.md:") {
 		t.Fatalf("new file not synced: %q", out)
 	}
 	os.Remove(filepath.Join(root, "B.md"))
-	if out := svc.Search("quarkcloud", "keyword", 5); out != "No results." {
+	if out := svc.Search("quarkcloud", "keyword", 5, ""); out != "No results." {
 		t.Fatalf("deleted file still found: %q", out)
 	}
 	close(gate)
 	done := make(chan string)
-	go func() { done <- svc.Search("alma", "", 5) }() // waits for the (nil) model, then keyword
+	go func() { done <- svc.Search("alma", "", 5, "") }() // waits for the (nil) model, then keyword
 	select {
 	case out := <-done:
 		if !strings.HasPrefix(out, "[1] A.md") {

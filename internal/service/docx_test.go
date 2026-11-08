@@ -38,7 +38,7 @@ func docxService(t *testing.T, name string, cfg config.Config) (*Service, string
 
 func TestReadDocxLinesMatchSearch(t *testing.T) {
 	svc, _ := docxService(t, "spec.docx", config.Default())
-	out := svc.Search("ügyfélAzonosító", "keyword", 3)
+	out := svc.Search("ügyfélAzonosító", "keyword", 3, "")
 	m := regexp.MustCompile(`spec\.docx:(\d+)-(\d+)`).FindStringSubmatch(out)
 	if m == nil {
 		t.Fatalf("no spec.docx hit:\n%s", out)

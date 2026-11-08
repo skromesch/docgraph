@@ -51,6 +51,7 @@ docgraph index docs/               # the first run embeds every chunk (minutes o
 docgraph sync                      # later: one incremental run
 docgraph search "how is an inventory closed"
 docgraph search -m keyword "X-Company-Id"
+docgraph search -e parent --preview 0 "inventory permissions"   # expand: none | section | parent | neighbors
 docgraph stats
 docgraph stats --unindexed         # files left out of the index, and why
 ```
@@ -71,7 +72,7 @@ Add `--scope user` to register it for every project. The menu prints the same co
 
 | Tool | Purpose |
 |---|---|
-| `search(query, mode="hybrid", top_k=8)` | top sections as `path:start-end`, heading path and section text; in hybrid mode a confidence label (`high` / `medium` / `low`) and up to 3 related PlantUML/Mermaid diagrams |
+| `search(query, mode="hybrid", top_k=8, expand="section")` | top sections as `path:start-end`, heading path and text; in hybrid mode a confidence label (`high` / `medium` / `low`) and up to 3 related PlantUML/Mermaid diagrams. `expand` sets what a hit returns: `section` (the whole section, also when the chunker split it), `parent` (plus the parent's introduction), `neighbors` (the chunks before and after) or `none` (the matching chunk). Hits of one section merge into one block; blocks are capped at ~1500 tokens (8000 per response) and say which lines to read when cut |
 | `read_document(path, start_line=1, end_line=None)` | an indexed file or a line range of it (max 400 lines per call) |
 | `list_documents(path_glob="*")` | `path \| title \| sections` |
 | `grep(pattern, regex=False, path_glob="*", ignore_case=True, max_results=50, files_only=False)` | lines containing a substring or RE2 regex, grouped by file; `files_only` lists every matching file with its match count |
@@ -143,6 +144,9 @@ search:
   top_k: 10
   bm25_candidates: 30
   vector_candidates: 30
+  dedup_sections: true      # one hit per section: parts of a split section do not fill top_k
+  path_weights: {}          # score multipliers by path prefix, longest prefix wins, e.g.
+                            # {"Archive/": 0.5, "Drafts/": 0.85}: rank them below the official pages
   bm25:
     heading_weight: 5
     heading_path_weight: 3
@@ -176,7 +180,7 @@ Override the locations with `DOCGRAPH_MODEL_DIR`, `DOCGRAPH_LIB_DIR` or `ONNXRUN
 docgraph eval dataset.jsonl --modes hybrid --failures hybrid
 ```
 
-Recall@k and MRR at section and document level against a labelled JSONL dataset; `--set search.rrf.k=20` tries a setting without editing the config. See [docs/EVALUATION.md](docs/EVALUATION.md).
+Recall@k and MRR at section and document level against a labelled JSONL dataset; `--set search.rrf.k=20` (or `--set 'search.path_weights={"Archive/": 0.5}'`) tries a setting without editing the config. `--expand all` also reports the size of the search responses and how often a whole expected section arrives. See [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Development
 
@@ -199,6 +203,6 @@ Tests run on a small fixture wiki (`testdata/fixtures/wiki`). Golden files in `t
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): data flow, packages, key decisions
 - [docs/CHUNKING.md](docs/CHUNKING.md): parsing and chunking rules
-- [docs/RETRIEVAL.md](docs/RETRIEVAL.md): BM25, vector search, RRF, confidence label, diagrams, grep
+- [docs/RETRIEVAL.md](docs/RETRIEVAL.md): BM25, vector search, RRF, path weights, section dedup, expand, confidence label, diagrams, grep
 - [docs/SCHEMA.md](docs/SCHEMA.md): SQLite schema and ID formulas
 - [docs/EVALUATION.md](docs/EVALUATION.md): dataset format, metrics, measured results

@@ -121,12 +121,12 @@ func (h *Hybrid) SearchDetail(query string, k int) (*Detail, error) {
 		{"bm25", rowids(bm), c.RRF.BM25Weight},
 		{"vector", rowids(vec), c.RRF.VectorWeight},
 	}, c.RRF.K)
-	if len(fused) > k {
-		fused = fused[:k]
-	}
 	hits := make([]store.Hit, len(fused))
 	for i, f := range fused {
 		hits[i] = store.Hit{Rowid: f.Item, Score: f.Score}
+	}
+	if hits, err = OptsFrom(c).Apply(h.BM25.DB, hits, k); err != nil {
+		return nil, err
 	}
 	results, err := Hydrate(h.BM25.DB, hits, "hybrid")
 	if err != nil {
@@ -144,9 +144,9 @@ func (h *Hybrid) SearchDetail(query string, k int) (*Detail, error) {
 		}
 	}
 	ids := make([]int64, 0, len(results))
-	for _, f := range fused {
-		if _, ok := rows[f.Item]; ok {
-			ids = append(ids, f.Item)
+	for _, h := range hits { // result order: path weights may reorder the fused list
+		if _, ok := rows[h.Rowid]; ok {
+			ids = append(ids, h.Rowid)
 		}
 	}
 	for i := range results {

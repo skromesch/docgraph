@@ -12,6 +12,7 @@ type Vector struct {
 	DB       *store.DB
 	Embedder embed.Embedder
 	Store    store.VectorStore
+	Opts     Opts
 }
 
 // NewVector checks (and records) that the index holds this embedder's vectors.
@@ -20,7 +21,7 @@ func NewVector(db *store.DB, e embed.Embedder, vs store.VectorStore) (*Vector, e
 	if err != nil {
 		return nil, err
 	}
-	return &Vector{db, e, vs}, nil
+	return &Vector{DB: db, Embedder: e, Store: vs}, nil
 }
 
 func (v *Vector) SearchRowids(query string, k int) ([]store.Hit, error) {
@@ -35,7 +36,10 @@ func (v *Vector) SearchRowids(query string, k int) ([]store.Hit, error) {
 }
 
 func (v *Vector) Search(query string, k int) ([]model.SearchResult, error) {
-	hits, err := v.SearchRowids(query, k)
+	hits, err := v.SearchRowids(query, v.Opts.fetch(k))
+	if err == nil {
+		hits, err = v.Opts.Apply(v.DB, hits, k)
+	}
 	if err != nil {
 		return nil, err
 	}

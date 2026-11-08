@@ -56,8 +56,12 @@ type Search struct {
 	TopK             int    `yaml:"top_k"`
 	BM25Candidates   int    `yaml:"bm25_candidates"`
 	VectorCandidates int    `yaml:"vector_candidates"`
-	BM25             BM25   `yaml:"bm25"`
-	RRF              RRF    `yaml:"rrf"`
+	DedupSections    bool   `yaml:"dedup_sections"` // one hit per section: parts of a split section do not fill the top k
+	// score multipliers by document path prefix (longest prefix wins, default 1),
+	// e.g. {"Mellékletek/": 0.7} ranks archived pages below the official ones
+	PathWeights map[string]float64 `yaml:"path_weights"`
+	BM25        BM25               `yaml:"bm25"`
+	RRF         RRF                `yaml:"rrf"`
 }
 
 type Convert struct {
@@ -98,7 +102,7 @@ func Default() Config {
 		},
 		Embedding: Embedding{Model: "intfloat/multilingual-e5-base", Backend: "onnx-fp16", BatchSize: 32},
 		Search: Search{
-			Mode: "hybrid", TopK: 10, BM25Candidates: 30, VectorCandidates: 30,
+			Mode: "hybrid", TopK: 10, BM25Candidates: 30, VectorCandidates: 30, DedupSections: true,
 			BM25: BM25{HeadingWeight: 5, HeadingPathWeight: 3, ContentWeight: 1, MinTermLen: 1},
 			RRF:  RRF{K: 60, BM25Weight: 1, VectorWeight: 1},
 		},

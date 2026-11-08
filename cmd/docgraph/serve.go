@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -14,6 +15,7 @@ import (
 	"github.com/skromesch/docgraph/internal/embed"
 	"github.com/skromesch/docgraph/internal/eval"
 	"github.com/skromesch/docgraph/internal/mcpserver"
+	"github.com/skromesch/docgraph/internal/model"
 	"github.com/skromesch/docgraph/internal/search"
 	"github.com/skromesch/docgraph/internal/service"
 	"github.com/skromesch/docgraph/internal/store"
@@ -87,7 +89,8 @@ func applyOverrides(cfg config.Config, sets []string) (config.Config, error) {
 		if _, ok := node[last]; !ok {
 			return cfg, fmt.Errorf("unknown config key: %s", key)
 		}
-		if _, isMap := node[last].(map[string]any); isMap {
+		_, isMap := node[last].(map[string]any)
+		if _, vIsMap := v.(map[string]any); isMap && !vIsMap { // a section, or a map such as path_weights given a map
 			return cfg, fmt.Errorf("unknown config key: %s", key)
 		}
 		node[last] = v
@@ -99,7 +102,8 @@ func applyOverrides(cfg config.Config, sets []string) (config.Config, error) {
 }
 
 func evalCmd() *cobra.Command {
-	var modes, failures, output string
+	var modes, failures, output, expand string
+	var expandK int
 	var sets []string
 	cmd := &cobra.Command{
 		Use:   "eval DATASET",
@@ -125,7 +129,7 @@ func evalCmd() *cobra.Command {
 			for _, p := range problems {
 				fmt.Fprintf(os.Stderr, "  dataset warning: %s\n", p)
 			}
-			bm25 := &search.BM25{DB: db, Cfg: cfg.Search.BM25}
+			bm25 := &search.BM25{DB: db, Cfg: cfg.Search.BM25, Opts: search.OptsFrom(cfg.Search)}
 			funcs := map[string]eval.SearchFunc{"keyword": bm25.Search}
 			var modeList []string
 			for _, m := range strings.Split(modes, ",") {
@@ -144,6 +148,7 @@ func evalCmd() *cobra.Command {
 					if err != nil {
 						return err
 					}
+					vec.Opts = search.OptsFrom(cfg.Search)
 					funcs["semantic"] = vec.Search
 					funcs["hybrid"] = (&search.Hybrid{BM25: bm25, Vector: vec, Cfg: cfg.Search}).Search
 				}
@@ -163,6 +168,36 @@ func evalCmd() *cobra.Command {
 			fmt.Printf("\nDataset: %s (%d queries)\n", args[0], len(cases))
 			fmt.Printf("\nSection level (expected section or a subsection of it):\n%s\n", eval.FormatTable(rows, "section"))
 			fmt.Printf("\nDocument level (expected document anywhere):\n%s\n", eval.FormatTable(rows, "document"))
+			if expand != "" {
+				ems := service.ExpandModes
+				if expand != "all" {
+					ems = strings.Split(expand, ",")
+					for _, m := range ems {
+						if !slices.Contains(service.ExpandModes, m) {
+							return fmt.Errorf("unknown expand %q (%s, all)", m, strings.Join(service.ExpandModes, ", "))
+						}
+					}
+				}
+				svc := service.New(db, cfg, "")
+				spans := func(results []model.SearchResult, m string) []eval.Span {
+					var out []eval.Span
+					for _, b := range svc.Expand(results, m) {
+						out = append(out, eval.Span{Path: b.Path, Start: b.Start, End: b.End, Tokens: b.Tokens,
+							Truncated: strings.HasPrefix(b.Note, "(truncated")})
+					}
+					return out
+				}
+				var xrows []eval.ExpandResult
+				for _, m := range modeList {
+					rs, err := eval.EvaluateExpand(db, m, funcs[m], expandK, ems, spans, cases)
+					if err != nil {
+						return err
+					}
+					xrows = append(xrows, rs...)
+				}
+				fmt.Printf("\nExpand: response tokens, coverage (a whole expected section is in the response), truncated blocks:\n%s\n",
+					eval.FormatExpandTable(xrows, expandK))
+			}
 			for _, r := range rows {
 				if r.Label == failures {
 					fmt.Printf("\nMisses for %s:\n%s\n", r.Label, eval.FormatFailures(r.Result, 20))
@@ -185,5 +220,7 @@ func evalCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&sets, "set", nil, "Config override, e.g. search.rrf.k=20 (repeatable).")
 	cmd.Flags().StringVar(&failures, "failures", "", "Print misses (rank > 3) for this mode.")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Write full results as JSON.")
+	cmd.Flags().StringVar(&expand, "expand", "", "Also measure search responses for these expand modes (comma separated, or 'all').")
+	cmd.Flags().IntVar(&expandK, "expand-top-k", 8, "Results per query for --expand (the MCP search default).")
 	return cmd
 }

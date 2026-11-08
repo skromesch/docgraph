@@ -35,8 +35,9 @@ func BuildMatchQuery(query string, prefixLen, minTermLen int) string {
 }
 
 type BM25 struct {
-	DB  *store.DB
-	Cfg config.BM25
+	DB   *store.DB
+	Cfg  config.BM25
+	Opts Opts
 }
 
 // SearchRowids returns hits best first; the score is -bm25() (higher is better).
@@ -75,7 +76,10 @@ func (b *BM25) SearchRowids(query string, k int, docTypes ...string) ([]store.Hi
 }
 
 func (b *BM25) Search(query string, k int) ([]model.SearchResult, error) {
-	hits, err := b.SearchRowids(query, k)
+	hits, err := b.SearchRowids(query, b.Opts.fetch(k))
+	if err == nil {
+		hits, err = b.Opts.Apply(b.DB, hits, k)
+	}
 	if err != nil {
 		return nil, err
 	}
