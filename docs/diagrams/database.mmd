@@ -1,0 +1,13 @@
+---
+title: Database tables and their relations
+---
+erDiagram
+    documents ||--o{ chunks : "has"
+    chunks ||--|| chunks_fts : "rowid, kept by triggers"
+    chunks ||--o| chunk_embeddings : "rowid"
+    chunks }o--o| embedding_cache : "embedding_key"
+    chunks |o--o{ chunks : "parent_chunk_id"
+    metadata {
+        text key
+        text value
+    }

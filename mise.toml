@@ -40,6 +40,11 @@ description = "Rewrite testdata/golden from the current output (after an intende
 depends = ["lib"]
 run = "go test ./internal/chunk ./internal/embed ./internal/index ./internal/search ./internal/service -update"
 
+[tasks.eval]
+description = "Retrieval quality on this repository's docs/ (eval/docgraph.jsonl): mise run eval [-- flags]"
+depends = ["build"]
+run = "scripts/eval.sh"
+
 [tasks.dist]
 description = "Release archives into dist/: mise run dist [version]"
 depends = ["lib"]

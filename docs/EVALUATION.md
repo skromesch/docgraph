@@ -42,6 +42,12 @@ docgraph eval DATASET --set 'search.path_weights={"Archive/": 0.5}'
 
 `--expand` (comma separated modes, or `all`) runs each query once at `--expand-top-k` (default 8, the MCP default) and reports, per search and expand mode, the response size in tokens (mean, median, max), **coverage** (the share of queries with `expected_sections` whose response holds the whole own text of an expected section) and the share of blocks cut by the size limit. Expansion does not change the ranking, so Recall@k and MRR are the same with any expand mode. Settings under `index.*` or `embedding.*` change the index itself: try them on a copy of the project.
 
+## The dataset in this repository
+
+`mise run eval` indexes the repository's own `docs/` folder into a temporary project and runs `eval/docgraph.jsonl`: 82 questions tagged `en`, `hu`, `cross` (the page with the answer is mostly in the other language only), `id` (exact identifiers) and `diagram`. Flags for `docgraph eval` go after `--`, and `DOCGRAPH_BIN` selects another build, so two versions can be compared on the same pages.
+
+Use it to notice regressions, not to tune defaults: the corpus is small and tidy, and the pages and the questions come from the same author. One query is about 0.012 of any metric. When a page is added or a heading renamed, update the expected sections; the run warns about the ones that no longer exist.
+
 ## Results that shaped the defaults
 
 Measured on a 332-file, mostly Hungarian Azure DevOps wiki with 52 queries (42 Hungarian, 6 English, 4 identifiers). One query is about 0.02 of any metric, so differences below about 0.04 are noise. Section level, MRR (R@1 in parentheses):

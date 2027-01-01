@@ -174,6 +174,11 @@ Switching `embedding.model`, or to and from int8, requires `docgraph index --reb
 
 Override the locations with `DOCGRAPH_MODEL_DIR`, `DOCGRAPH_LIB_DIR` or `ONNXRUNTIME_LIB`. Without the model, `search -m keyword`, `index --no-embed` and `mcp --keyword-only` still work.
 
+## Guides
+
+- English reference: [installation](docs/guide/INSTALL.md), [commands](docs/guide/CLI.md), [configuration](docs/guide/CONFIGURATION.md), [MCP tools](docs/guide/MCP-TOOLS.md), [ignore rules](docs/guide/IGNORE-RULES.md), [converted documents](docs/guide/CONVERTED-DOCUMENTS.md), [troubleshooting](docs/guide/TROUBLESHOOTING.md), [development](docs/guide/DEVELOPMENT.md)
+- Magyar útmutatók: [első lépések](docs/hu/Első-lépések.md), [keresési tanácsok](docs/hu/Keresési-tanácsok.md), [mindennapi használat](docs/hu/Mindennapi-használat.md), [csapatban](docs/hu/Csapatban.md), [adatvédelem](docs/hu/Adatvédelem.md)
+
 ## Evaluation
 
 ```bash
@@ -190,6 +195,7 @@ Requirements: [mise](https://mise.jdx.dev) (installs Go), a C compiler (cgo: SQL
 mise run build        # -> bin/docgraph (compiles lib/libtokenizers.a on the first run)
 mise run test         # model-dependent tests skip until `docgraph model pull`
 mise run golden       # rewrite testdata/golden after an intended change; review the diff
+mise run eval         # retrieval quality on docs/ (eval/docgraph.jsonl)
 mise run dist v0.1.0  # release archives + checksums.txt into dist/
 ```
 

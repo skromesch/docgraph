@@ -1,0 +1,22 @@
+@startuml
+title What happens during an MCP search call
+actor Agent
+participant "MCP server" as Server
+participant Indexer
+database SQLite
+participant "Embedding model" as Model
+
+Agent -> Server : search(query)
+Server -> Server : wait for the model (max 90 s)
+alt last sync older than 5 seconds
+  Server -> Indexer : sync
+  Indexer -> SQLite : compare size and mtime
+  Indexer -> Model : embed changed chunks
+  Indexer -> SQLite : store chunks and vectors
+end
+Server -> SQLite : BM25 top 30
+Server -> Model : embed the query
+Server -> SQLite : nearest vectors
+Server -> Server : RRF, path weights, one hit per section
+Server -> Agent : confidence label, sections, related diagrams
+@enduml

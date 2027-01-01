@@ -1,0 +1,13 @@
+@startuml
+title Document states in the index
+[*] --> Unindexed : file created
+Unindexed --> Chunked : parsed and stored
+Unindexed --> Skipped : pandoc missing
+Unindexed --> Failed : conversion error
+Skipped --> Chunked : pandoc installed
+Failed --> Chunked : file changed
+Chunked --> Embedded : vectors computed
+Embedded --> Chunked : content changed
+Embedded --> [*] : file deleted or ignored
+note right of Chunked : found by keyword only
+@enduml
