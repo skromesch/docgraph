@@ -3,6 +3,7 @@
 package index
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -72,15 +73,19 @@ func (ig Ignore) Match(rel string, isDir bool) bool {
 // Document paths are relative POSIX paths in Unicode NFC (macOS reports NFD).
 // Ignored directories are pruned, so their files cannot be re-included (as in git).
 func Scan(root string, extensions, excludeDirs, ignore []string) (map[string]string, error) {
-	return scanIgnore(root, extensions, excludeDirs, LoadIgnore(root, ignore))
+	files, _, err := scanIgnore(root, extensions, excludeDirs, LoadIgnore(root, ignore))
+	return files, err
 }
 
 // scanWith scans with exactly these pattern lines (the file on disk is not read).
 func scanWith(root string, extensions, excludeDirs, lines []string) (map[string]string, error) {
-	return scanIgnore(root, extensions, excludeDirs, NewIgnore(lines))
+	files, _, err := scanIgnore(root, extensions, excludeDirs, NewIgnore(lines))
+	return files, err
 }
 
-func scanIgnore(root string, extensions, excludeDirs []string, ig Ignore) (map[string]string, error) {
+// scanIgnore also returns the entries that exist but cannot be read (document
+// path -> error): what the index holds below them is unknown, not deleted.
+func scanIgnore(root string, extensions, excludeDirs []string, ig Ignore) (map[string]string, map[string]error, error) {
 	exts := map[string]bool{}
 	for _, e := range extensions {
 		exts[strings.ToLower(e)] = true
@@ -90,15 +95,19 @@ func scanIgnore(root string, extensions, excludeDirs []string, ig Ignore) (map[s
 		excluded[norm.NFC.String(d)] = true
 	}
 	out := map[string]string{}
+	unreadable := map[string]error{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil // unreadable entry: skip, like os.walk
-		}
 		if p == root {
-			return nil
+			return err // without the root there is nothing to compare the index with
 		}
 		relOS, _ := filepath.Rel(root, p)
 		rel := norm.NFC.String(filepath.ToSlash(relOS))
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) { // not removed while scanning
+				unreadable[rel] = err
+			}
+			return nil
+		}
 		if d.IsDir() {
 			if excluded[norm.NFC.String(d.Name())] || ig.Match(rel, true) {
 				return filepath.SkipDir
@@ -113,5 +122,5 @@ func scanIgnore(root string, extensions, excludeDirs []string, ig Ignore) (map[s
 		}
 		return nil
 	})
-	return out, err
+	return out, unreadable, err
 }

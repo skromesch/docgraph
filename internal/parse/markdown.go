@@ -3,6 +3,7 @@ package parse
 import (
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/skromesch/docgraph/internal/textutil"
 )
@@ -14,16 +15,46 @@ var (
 	setextH2 = regexp.MustCompile(`^ {0,3}-+[ \t]*$`)
 	noiseRE  = regexp.MustCompile(`^[` + textutil.Space + `]*\[\[_(TOC|TOSP)_\]\][` + textutil.Space + `]*$`)
 	linkRE   = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
-	emphRE   = regexp.MustCompile("[*_`]")
+	emphRE   = regexp.MustCompile("[*`]")
 )
 
 // FenceRE is shared with the chunker.
 var FenceRE = fenceRE
 
+// IsNoise reports whether a line is an Azure DevOps marker ([[_TOC_]]), which
+// sections hold as a blank line.
+func IsNoise(line string) bool { return noiseRE.MatchString(line) }
+
 func cleanHeading(text string) string {
 	text = linkRE.ReplaceAllString(text, "${1}")
 	text = emphRE.ReplaceAllString(text, "")
-	return textutil.Strip(text)
+	return textutil.Strip(dropEmphasisUnderscores(strings.ReplaceAll(text, `\_`, "_")))
+}
+
+// dropEmphasisUnderscores removes underscores at word edges (_emphasis_) and
+// keeps those inside a word: user_accounts is an identifier, not emphasis.
+func dropEmphasisUnderscores(text string) string {
+	rs := []rune(text)
+	word := func(i int) bool {
+		return i >= 0 && i < len(rs) && (unicode.IsLetter(rs[i]) || unicode.IsNumber(rs[i]) || unicode.IsMark(rs[i]))
+	}
+	out := make([]rune, 0, len(rs))
+	for i := 0; i < len(rs); {
+		j := i
+		for j < len(rs) && rs[j] == '_' {
+			j++
+		}
+		if j == i {
+			out = append(out, rs[i])
+			i++
+			continue
+		}
+		if word(i-1) && word(j) {
+			out = append(out, rs[i:j]...)
+		}
+		i = j
+	}
+	return string(out)
 }
 
 type heading struct {

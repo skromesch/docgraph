@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
@@ -15,10 +16,24 @@ import (
 
 func menuDeps() menu.Deps {
 	exe, _ := os.Executable()
+	return menu.Deps{NewEmbedder: newEmbedder, Exe: stableExe(exe)}
+}
+
+// stableExe is the path to register with MCP clients: the docgraph on PATH when
+// it leads to this binary (a package manager's symlink survives upgrades, the
+// versioned directory behind it does not), otherwise the binary itself.
+func stableExe(exe string) string {
 	if r, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = r
 	}
-	return menu.Deps{NewEmbedder: newEmbedder, Exe: exe}
+	if p, err := exec.LookPath("docgraph"); err == nil {
+		if r, err := filepath.EvalSymlinks(p); err == nil && r == exe {
+			if abs, err := filepath.Abs(p); err == nil {
+				return abs
+			}
+		}
+	}
+	return exe
 }
 
 func menuCmd() *cobra.Command {

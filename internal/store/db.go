@@ -130,6 +130,13 @@ func (t *Tx) SetMeta(key, value string) error {
 	return err
 }
 
+// MarkDocumentsStale makes the next pass re-index every document: none matches
+// its stored size or hash any more. They stay searchable until then.
+func (t *Tx) MarkDocumentsStale() error {
+	_, err := t.tx.Exec("UPDATE documents SET content_hash = '', size_bytes = -1")
+	return err
+}
+
 func (t *Tx) UpsertDocument(doc *model.Document) error {
 	if doc.IndexedAt == 0 {
 		doc.IndexedAt = UnixNow()

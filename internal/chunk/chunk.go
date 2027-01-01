@@ -20,9 +20,51 @@ type Options struct {
 	MaxTokens        int
 	OverlapTokens    int
 	MinSectionTokens int
+	// InputTokens is the embedding model's input limit: chunks shrink so that
+	// header + content fit it. 0 = no limit.
+	InputTokens int
 }
 
-func DefaultOptions() Options { return Options{400, 480, 60, 0} }
+// Version is part of the index fingerprint. Increase it whenever the parser or
+// the chunker changes its output: existing indexes are then re-chunked.
+const Version = 2
+
+const (
+	// ModelInput is the input limit of the e5 models, in tokens.
+	ModelInput = 512
+	// inputReserve covers the special tokens and the "passage: " prefix.
+	inputReserve = 8
+	// minContentTokens is what a chunk may hold however long its header is.
+	minContentTokens = 100
+)
+
+func DefaultOptions() Options { return NewOptions(400, 480, 60, 0) }
+
+// NewOptions limits chunks to the model input, unless maxTokens asks for
+// chunks that are larger than it anyway.
+func NewOptions(target, maxTokens, overlap, minSection int) Options {
+	o := Options{TargetTokens: target, MaxTokens: maxTokens, OverlapTokens: overlap, MinSectionTokens: minSection}
+	if maxTokens <= ModelInput {
+		o.InputTokens = ModelInput
+	}
+	return o
+}
+
+// Fingerprint identifies the rules that chunks were made with.
+func (o Options) Fingerprint() string {
+	return fmt.Sprintf("v%d target=%d max=%d overlap=%d min_section=%d input=%d",
+		Version, o.TargetTokens, o.MaxTokens, o.OverlapTokens, o.MinSectionTokens, o.InputTokens)
+}
+
+// fit lowers the limits so that header and content together fit InputTokens.
+func (o Options) fit(header int) Options {
+	if o.InputTokens > 0 {
+		room := max(o.InputTokens-inputReserve-header, minContentTokens)
+		o.MaxTokens = min(o.MaxTokens, room)
+		o.TargetTokens = min(o.TargetTokens, room)
+	}
+	return o
+}
 
 func BuildEmbeddingText(title, path, headingPath, content string) string {
 	return fmt.Sprintf("Document: %s (%s)\nSection: %s\n\n%s", title, path, headingPath, content)
@@ -201,7 +243,6 @@ func trimNewlines(s string) string { return strings.Trim(s, "\n") }
 
 // Document converts a parsed document into chunks.
 func Document(docPath string, parsed parse.Document, opts Options, count Counter) []model.Chunk {
-	pk := packer{count, opts}
 	docID := hashing.DocumentID(docPath)
 	sections := mergeSmall(parsed.Sections, count, opts.MinSectionTokens)
 
@@ -229,8 +270,10 @@ func Document(docPath string, parsed parse.Document, opts Options, count Counter
 		for i, t := range sec.Lines {
 			lines[i] = line{sec.StartLine + i, t}
 		}
+		header := count(BuildEmbeddingText(parsed.Title, docPath, headingPath+" (part 99/99)", ""))
+		pk := packer{count, opts.fit(header)}
 		var pieces [][]line
-		if count(trimNewlines(strings.Join(sec.Lines, "\n"))) <= opts.MaxTokens {
+		if count(trimNewlines(strings.Join(sec.Lines, "\n"))) <= pk.opts.MaxTokens {
 			pieces = [][]line{lines}
 		} else {
 			pieces = pk.pack(lines)

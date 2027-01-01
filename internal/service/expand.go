@@ -8,6 +8,7 @@ import (
 
 	"github.com/skromesch/docgraph/internal/chunk"
 	"github.com/skromesch/docgraph/internal/model"
+	"github.com/skromesch/docgraph/internal/parse"
 	"github.com/skromesch/docgraph/internal/textutil"
 )
 
@@ -35,7 +36,13 @@ type span struct {
 	section    string // heading path of the best-ranked hit
 	hitStart   int    // lines of the best-ranked hit: always kept when truncating
 	hitEnd     int
-	stale      string // indexed text, when the file no longer matches the index
+	// fixed is the indexed text, shown in place of the file's lines (never merged):
+	// the file no longer matches the index, or the hit is part of a huge line.
+	fixed string
+	note  string // why fixed is shown
+	// part is the indexed text of a hit that covers only part of its lines (a split
+	// long line): shown when the whole lines do not fit the budget.
+	part string
 }
 
 type docChunk struct {
@@ -128,12 +135,24 @@ func (c *expandCache) ranges(r model.SearchResult, mode string) [][2]int {
 }
 
 // sameText reports whether a chunk's content is these file lines. Blank lines
-// are not compared: a split part joins its paragraph blocks with exactly one.
+// (and markers such as [[_TOC_]], blank in the index) are not compared: a split
+// part joins its paragraph blocks with exactly one.
 func sameText(lines []string, content string) bool {
-	nonBlank := func(ls []string) []string {
-		return slices.DeleteFunc(slices.Clone(ls), func(l string) bool { return strings.TrimSpace(l) == "" })
+	text := func(ls []string) []string {
+		return slices.DeleteFunc(slices.Clone(ls), func(l string) bool { return strings.TrimSpace(l) == "" || parse.IsNoise(l) })
 	}
-	return slices.Equal(nonBlank(lines), nonBlank(strings.Split(content, "\n")))
+	return slices.Equal(text(lines), text(strings.Split(content, "\n")))
+}
+
+// partOf reports whether a chunk's content is a word run of these file lines:
+// the chunker splits a line over max_tokens between words.
+func partOf(lines []string, content string) bool {
+	words := func(s string) string { return " " + strings.Join(strings.Fields(s), " ") + " " }
+	return strings.Contains(words(strings.Join(lines, "\n")), words(content))
+}
+
+func truncatedNote(r [2]int) string {
+	return fmt.Sprintf("(truncated: read lines %d-%d with read_document)", r[0], r[1])
 }
 
 // blankBetween reports whether only blank lines lie between lines a and b.
@@ -158,14 +177,26 @@ func (s *Service) expandResults(results []model.SearchResult, mode string) []spa
 	for _, r := range results {
 		sp := span{doc: r.DocumentPath, ranks: []int{r.Rank}, section: r.HeadingPath, hitStart: r.StartLine, hitEnd: r.EndLine}
 		ls := c.docLines(r.DocumentPath)
-		if ls == nil || r.EndLine > len(ls) || !sameText(ls[r.StartLine-1:r.EndLine], r.Content) {
-			sp.start, sp.end, sp.stale = r.StartLine, r.EndLine, r.Content
+		same := ls != nil && r.EndLine <= len(ls) && sameText(ls[r.StartLine-1:r.EndLine], r.Content)
+		if !same && (ls == nil || r.EndLine > len(ls) || !partOf(ls[r.StartLine-1:r.EndLine], r.Content)) {
+			sp.start, sp.end, sp.fixed = r.StartLine, r.EndLine, r.Content
+			sp.note = "(the file changed since indexing: showing the indexed text)"
 			sp.full = [2]int{sp.start, sp.end}
 			spans = append(spans, sp)
 			continue
 		}
 		for _, rg := range c.ranges(r, mode) {
 			sp.full = [2]int{rg[0], min(rg[1], len(ls))}
+			sp.part = ""
+			if !same && sp.full[0] <= r.StartLine && r.EndLine <= sp.full[1] {
+				if s.counter(strings.Join(ls[sp.full[0]-1:sp.full[1]], "\n")) > MaxExpandTokens {
+					big := sp
+					big.start, big.end, big.fixed, big.note = r.StartLine, r.EndLine, r.Content, truncatedNote(sp.full)
+					spans = append(spans, big)
+					continue
+				}
+				sp.part = r.Content
+			}
 			sp.start, sp.end = sp.full[0], sp.full[1]
 			sp.start, sp.end = s.fit(ls, sp, MaxExpandTokens)
 			spans = append(spans, sp)
@@ -174,7 +205,7 @@ func (s *Service) expandResults(results []model.SearchResult, mode string) []spa
 	return mergeSpans(spans)
 }
 
-// mergeSpans joins overlapping or adjacent ranges of a document (stale ones
+// mergeSpans joins overlapping or adjacent ranges of a document (fixed texts
 // stay apart); a merged block takes the place of its best rank.
 func mergeSpans(spans []span) []span {
 	byDoc := map[string][]span{}
@@ -191,11 +222,11 @@ func mergeSpans(spans []span) []span {
 		sort.SliceStable(ss, func(i, j int) bool { return ss[i].start < ss[j].start })
 		var cur *span
 		for _, sp := range ss {
-			if cur != nil && cur.stale == "" && sp.stale == "" && sp.start <= cur.end+1 {
+			if cur != nil && cur.fixed == "" && sp.fixed == "" && sp.start <= cur.end+1 {
 				cur.end = max(cur.end, sp.end)
 				cur.full = [2]int{min(cur.full[0], sp.full[0]), max(cur.full[1], sp.full[1])}
 				if sp.ranks[0] < cur.ranks[0] {
-					cur.section, cur.hitStart, cur.hitEnd = sp.section, sp.hitStart, sp.hitEnd
+					cur.section, cur.hitStart, cur.hitEnd, cur.part = sp.section, sp.hitStart, sp.hitEnd, sp.part
 				}
 				cur.ranks = append(cur.ranks, sp.ranks...)
 				continue
@@ -249,13 +280,17 @@ func (s *Service) renderSpans(spans []span) []Block {
 	blocks := make([]Block, 0, len(spans))
 	for _, sp := range spans {
 		b := Block{Ranks: sp.ranks, Path: sp.doc, Start: sp.start, End: sp.end, Section: sp.section}
-		if sp.stale != "" {
-			b.Text, b.Note = strings.TrimSpace(sp.stale), "(the file changed since indexing: showing the indexed text)"
-		} else {
+		switch {
+		case sp.fixed != "":
+			b.Text, b.Note = strings.TrimSpace(sp.fixed), sp.note
+		case sp.part != "" && s.counter(strings.Join(c.docLines(sp.doc)[sp.start-1:sp.end], "\n")) > left:
+			b.Start, b.End = sp.hitStart, sp.hitEnd
+			b.Text, b.Note = strings.TrimSpace(sp.part), truncatedNote(sp.full)
+		default:
 			b.Start, b.End = s.fit(c.docLines(sp.doc), sp, left)
 			b.Text = strings.Trim(strings.Join(c.docLines(sp.doc)[b.Start-1:b.End], "\n"), "\n")
 			if b.Start > sp.full[0] || b.End < sp.full[1] {
-				b.Note = fmt.Sprintf("(truncated: read lines %d-%d with read_document)", sp.full[0], sp.full[1])
+				b.Note = truncatedNote(sp.full)
 			}
 		}
 		b.Tokens = s.counter(b.Text)

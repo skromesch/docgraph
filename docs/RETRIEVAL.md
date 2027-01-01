@@ -57,7 +57,7 @@ The ranking works on chunks (≤ 480 tokens, the e5 window); `expand` only widen
 | `parent` | the section and its parent section's introduction |
 | `neighbors` | the chunk and the chunks before and after it |
 
-The text comes from the file's lines (for pandoc-converted documents, the converted Markdown), so `path:start-end` matches `read_document`. Overlapping or adjacent ranges of one document merge into one block that lists all its ranks. Each hit is cut to ~1500 tokens around its own lines before merging, and a response stops at ~8000 tokens; a cut block ends with `(truncated: read lines X-Y with read_document)`. If the file no longer matches the index, the hit falls back to the indexed text with a note.
+The text comes from the file's lines (for pandoc-converted documents, the converted Markdown), so `path:start-end` matches `read_document`. Overlapping or adjacent ranges of one document merge into one block that lists all its ranks. Each hit is cut to ~1500 tokens around its own lines before merging, and a response stops at ~8000 tokens; a cut block ends with `(truncated: read lines X-Y with read_document)`. A hit that is part of one very long line returns only that part when the whole line does not fit. If the file no longer matches the index, the hit falls back to the indexed text with a note.
 
 On the 52-query dataset (hybrid, top 8), a whole expected section was in the response for 78.7% of queries with `none` and 85.1% with `section`, at about 1900 vs 2900 tokens per response; `parent` and `neighbors` added no coverage.
 

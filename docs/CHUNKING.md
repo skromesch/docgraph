@@ -21,7 +21,7 @@ Parsers know nothing about token limits.
 - **Setext**: a non-blank line followed by `===` (H1) or `---` (H2). The text line must not be a heading, fence, table (`|`), quote (`>`) or list item (`-`, `*`, `+`).
 - **Fenced code**: a line starting with 3+ backticks or tildes opens a block. A later fence of the same character and at least the same length closes it. Nothing inside is a heading.
 - **YAML front matter**: if line 1 is `---`, everything up to the next `---` or `...` is skipped for heading detection.
-- **Heading text cleanup**: `[label](url)` becomes `label`, and `*`, `_` and `` ` `` are removed.
+- **Heading text cleanup**: `[label](url)` becomes `label`, `*` and `` ` `` are removed, and so is `_` at a word's edge (`_emphasis_`). An underscore inside a word stays: `user_accounts`.
 - **Azure DevOps markers**: `[[_TOC_]]` and `[[_TOSP_]]` are blanked in section bodies.
 
 **Title**: the first H1 heading, otherwise the title from path.
@@ -88,7 +88,11 @@ The embedder adds its own prefix (`passage: ` for e5) at embedding time. The cac
 
 ## Token counting
 
-The default is the embedding model's HF tokenizer with `add_special_tokens=False`. If the tokenizer cannot be loaded, it falls back to `ceil(len(chars) / 4)`. The e5 model has a 512-token input limit. `max_tokens = 480` leaves room for the `Document:` / `Section:` header and the prefix. Very long heading paths can still push the input over 512 tokens, in which case the model truncates the end of the chunk.
+The default is the embedding model's HF tokenizer with `add_special_tokens=False`. If the tokenizer cannot be loaded, it falls back to `ceil(len(chars) / 4)`. The e5 model has a 512-token input limit. The `Document:` / `Section:` header and the prefix count towards it, so for a section with a long path or heading path both `target_tokens` and `max_tokens` are lowered until header and content fit together (but not below 100 tokens of content). With `max_tokens` above 512 this is off: the model then sees only the start of a large chunk.
+
+## Changing the rules
+
+The settings above and the chunker's version (`chunk.Version`) are stored in the index (`metadata.chunking`). When they differ, the next `index` or `sync` re-chunks every document; chunks whose text did not change reuse their cached vectors. Increase `chunk.Version` with every change to the parser or chunker output.
 
 ## Observed on a real wiki (332 files, mostly Hungarian)
 

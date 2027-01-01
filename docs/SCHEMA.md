@@ -28,6 +28,7 @@ Multi-part keys are joined with `\x1f` (unit separator).
 | `embedding_model` | model name the vectors were built with |
 | `embedding_dim` | vector dimension |
 | `source_root` | absolute path of the indexed directory |
+| `chunking` | chunker version and `index.*` token settings the chunks were made with; a difference re-chunks every document |
 | `last_indexed_at` | unix time of the last completed run |
 
 If the configured model or dimension differs from the stored one, the index refuses to mix vectors and asks for a rebuild.

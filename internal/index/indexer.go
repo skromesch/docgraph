@@ -2,10 +2,13 @@ package index
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/skromesch/docgraph/internal/chunk"
@@ -85,12 +88,16 @@ func (ix *Indexer) Index(root string, progress Progress, quickCheck bool) (Summa
 	if r, err := filepath.EvalSymlinks(root); err == nil {
 		root = r
 	}
-	existing, err := ix.DB.Documents()
+	ic := ix.Cfg.Index
+	files, unreadable, err := scanIgnore(root, ic.Extensions, ic.ExcludeDirs, LoadIgnore(root, ic.Ignore))
 	if err != nil {
 		return s, err
 	}
-	ic := ix.Cfg.Index
-	files, err := Scan(root, ic.Extensions, ic.ExcludeDirs, ic.Ignore)
+	opts := chunk.NewOptions(ic.TargetTokens, ic.MaxTokens, ic.OverlapTokens, ic.MinSectionTokens)
+	if err := ix.checkChunking(opts); err != nil {
+		return s, err
+	}
+	existing, err := ix.DB.Documents()
 	if err != nil {
 		return s, err
 	}
@@ -100,8 +107,6 @@ func (ix *Indexer) Index(root string, progress Progress, quickCheck bool) (Summa
 	}
 	sort.Strings(paths) // UTF-8 byte order = code point order
 	s.Scanned = len(paths)
-	opts := chunk.Options{TargetTokens: ic.TargetTokens, MaxTokens: ic.MaxTokens,
-		OverlapTokens: ic.OverlapTokens, MinSectionTokens: ic.MinSectionTokens}
 
 	for i, rel := range paths {
 		if progress != nil {
@@ -167,9 +172,13 @@ func (ix *Indexer) Index(root string, progress Progress, quickCheck bool) (Summa
 		}
 	}
 
+	for _, rel := range slices.Sorted(maps.Keys(unreadable)) {
+		s.Failed++
+		s.Errors = append(s.Errors, fmt.Sprintf("%s: %v", rel, unreadable[rel]))
+	}
 	var gone []string
 	for rel := range existing {
-		if _, ok := files[rel]; !ok {
+		if _, ok := files[rel]; !ok && !below(unreadable, rel) {
 			gone = append(gone, rel)
 		}
 	}
@@ -210,6 +219,33 @@ func (ix *Indexer) Index(root string, progress Progress, quickCheck bool) (Summa
 	})
 	s.Seconds = float64(time.Since(t0).Milliseconds()) / 1000
 	return s, err
+}
+
+// below reports whether rel is one of the entries or lies in one of them.
+func below(entries map[string]error, rel string) bool {
+	for p := range entries {
+		if rel == p || strings.HasPrefix(rel, p+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// checkChunking schedules every document for re-indexing when the stored chunks
+// were made with other rules (index.* settings or an older chunker). Marking the
+// documents and recording the rules is one transaction: an interrupted pass, or
+// a document that fails now, is picked up by the next one.
+func (ix *Indexer) checkChunking(opts chunk.Options) error {
+	want := opts.Fingerprint()
+	if got, err := ix.DB.GetMeta("chunking"); err != nil || got == want {
+		return err
+	}
+	return ix.DB.Tx(func(tx *store.Tx) error {
+		if err := tx.MarkDocumentsStale(); err != nil {
+			return err
+		}
+		return tx.SetMeta("chunking", want)
+	})
 }
 
 // indexDocument re-chunks one file in its own transaction (a crash leaves the

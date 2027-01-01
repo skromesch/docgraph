@@ -65,21 +65,17 @@ func indexCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if rebuild {
-				db.Close()
-				for _, suf := range []string{"", "-wal", "-shm"} {
-					os.Remove(config.DBPath(root) + suf)
-				}
-				if db, err = store.Open(config.DBPath(root)); err != nil {
-					return err
-				}
-			}
-			defer db.Close()
+			defer func() { db.Close() }() // db is replaced by --rebuild
 			dir, _ := filepath.Abs(args[0])
 			if r, err := filepath.EvalSymlinks(dir); err == nil {
 				dir = r
 			}
-			if prev, _ := db.GetMeta("source_root"); prev != "" && prev != dir {
+			if st, err := os.Stat(dir); err != nil {
+				return err
+			} else if !st.IsDir() {
+				return fmt.Errorf("%s is not a directory", dir)
+			}
+			if prev, _ := db.GetMeta("source_root"); !rebuild && prev != "" && prev != dir {
 				return fmt.Errorf("index was built from %s; use --rebuild to index another directory", prev)
 			}
 			var e embed.Embedder
@@ -88,6 +84,17 @@ func indexCmd() *cobra.Command {
 					return err
 				}
 				defer e.Close()
+			}
+			if rebuild { // only now: a wrong directory or a missing model must not cost the index
+				db.Close()
+				for _, suf := range []string{"", "-wal", "-shm"} {
+					os.Remove(config.DBPath(root) + suf)
+				}
+				fresh, err := store.Open(config.DBPath(root))
+				if err != nil {
+					return err
+				}
+				db = fresh
 			}
 			s, err := index.New(db, cfg, e, nil).Index(dir, progress, false)
 			fmt.Fprintln(os.Stderr)

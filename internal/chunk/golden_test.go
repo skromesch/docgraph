@@ -167,7 +167,7 @@ func hfCounter(t *testing.T) Counter {
 }
 
 // Small chunks exercise splitting, overlap and section merging.
-var smallHeuristic, smallHF = Options{60, 90, 20, 30}, Options{80, 100, 25, 40}
+var smallHeuristic, smallHF = NewOptions(60, 90, 20, 30), NewOptions(80, 100, 25, 40)
 
 func TestGoldenFixturesHeuristic(t *testing.T) {
 	runGolden(t, "fixtures-heuristic.jsonl", DefaultOptions(), Heuristic)

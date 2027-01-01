@@ -73,8 +73,8 @@ func unhex(c byte) byte {
 	}
 }
 
-// SplitLines mirrors str.splitlines(): it breaks on \n, \r, \r\n, \v, \f,
-// \x1c-\x1e, \x85, U+2028 and U+2029, and a trailing break adds no empty line.
+// SplitLines breaks on \n, \r and \r\n only, like the parser, so that line
+// numbers match the index (and editors); a trailing break adds no empty line.
 func SplitLines(s string) []string {
 	var out []string
 	rs := []rune(s)
@@ -82,7 +82,7 @@ func SplitLines(s string) []string {
 	for i := 0; i < len(rs); i++ {
 		r := rs[i]
 		switch r {
-		case '\n', '\r', '\v', '\f', 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029:
+		case '\n', '\r':
 			out = append(out, cur.String())
 			cur.Reset()
 			if r == '\r' && i+1 < len(rs) && rs[i+1] == '\n' {

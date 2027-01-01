@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/skromesch/docgraph/internal/config"
 	"github.com/skromesch/docgraph/internal/model"
 	"github.com/skromesch/docgraph/internal/store"
@@ -14,11 +16,11 @@ import (
 var wordRE = regexp.MustCompile(`[` + textutil.Word + `]+`)
 
 // BuildMatchQuery turns free text into an FTS5 MATCH expression: Unicode word
-// terms, lowercased, de-duplicated, each quoted (FTS5 operators in the input are
+// terms of the NFC form (a decomposed accent would split the word), lowercased, de-duplicated, each quoted (FTS5 operators in the input are
 // never interpreted), optionally truncated to prefix queries, joined with OR.
 func BuildMatchQuery(query string, prefixLen, minTermLen int) string {
 	var terms []string
-	for _, word := range wordRE.FindAllString(textutil.Lower(query), -1) {
+	for _, word := range wordRE.FindAllString(textutil.Lower(norm.NFC.String(query)), -1) {
 		runes := []rune(word)
 		if len(runes) < minTermLen {
 			continue
