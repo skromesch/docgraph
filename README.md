@@ -157,6 +157,7 @@ search:
     k: 60
     bm25_weight: 1
     vector_weight: 1
+    identifier_bm25_weight: 5   # multiplies bm25_weight for queries such as X-Company-Id; 1 = off
 convert:
   pandoc_path: ""           # empty = pandoc from PATH
 ```

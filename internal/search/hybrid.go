@@ -117,9 +117,10 @@ func (h *Hybrid) SearchDetail(query string, k int) (*Detail, error) {
 		return nil, err
 	}
 	vec := pool[:min(len(pool), c.VectorCandidates)]
+	w := rrfWeights(c.RRF, query)
 	fused := RRF([]Ranking{
-		{"bm25", rowids(bm), c.RRF.BM25Weight},
-		{"vector", rowids(vec), c.RRF.VectorWeight},
+		{"bm25", rowids(bm), w.BM25Weight},
+		{"vector", rowids(vec), w.VectorWeight},
 	}, c.RRF.K)
 	hits := make([]store.Hit, len(fused))
 	for i, f := range fused {

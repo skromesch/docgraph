@@ -28,12 +28,14 @@ candidates_bm25   = BM25 top bm25_candidates   (30)
 candidates_vector = vector top vector_candidates (30)
 
 RRF(d) = Σ_r  w_r / (k + rank_r(d))      rank is 1-based; absent ⇒ no contribution
-k = 60, w_bm25 = w_vector = 1
+k = 60, w_bm25 = w_vector = 1     identifier query: w_bm25 = 5
 ```
 
 - If an item appears more than once in one list, only its first (best) rank counts.
 - **Ordering**: descending RRF score, then ascending best rank across retrievers, then the order of first appearance when scanning lists in the order bm25, vector. This is fully deterministic.
 - The top `top_k` items are returned. `score` is the RRF score, and `ranks = {bm25: r, vector: r}` (0 = not retrieved).
+
+**Identifier queries.** A query of one or two words that contains a name from code or configuration (`X-Company-Id`, `path_weights`, `maxUploadSize`, `--no-sync`) multiplies the BM25 weight by `search.rrf.identifier_bm25_weight` (5). Measured on 107 identifiers taken from the headings of the wiki below: section MRR rose from 0.761 to 0.811 with path weights and from 0.867 to 0.928 without. The expected sections are those with the identifier in their heading, which favours BM25's heading weight somewhat. Queries in sentences are not affected.
 
 Raw BM25 and cosine values are never combined, because their scales are unrelated.
 
@@ -64,7 +66,7 @@ On the 52-query dataset (hybrid, top 8), a whole expected section was in the res
 ## Observed behaviour (a 332-file Hungarian wiki, 52-query dataset)
 
 - Hybrid beats either retriever alone on every chunking variant. See [EVALUATION.md](EVALUATION.md).
-- **Exact identifier queries** (`X-Company-Id`): BM25 places the right chunk at #1, but RRF can push it down to about #5 when the vector list does not contain it. Candidate fixes: a reranker, or detecting identifier-like queries and raising `bm25_weight` for them.
+- **Exact identifier queries** (`X-Company-Id`): BM25 places the right chunk at #1, but RRF can push it down to about #5 when the vector list does not contain it. Identifier queries therefore weight BM25 higher (see above); `mode=keyword` is still the most exact.
 - **English queries** against Hungarian prose are dominated by generated English API reference pages.
 
 ## Confidence label
@@ -106,5 +108,7 @@ A trigram FTS index was tested as a third RRF ranker for substring matches: sect
 | Idea | Result |
 |---|---|
 | Cross-encoder reranking (`BAAI/bge-reranker-v2-m3` over the RRF top 30) | section MRR 0.625 → 0.740 and R@1 0.558 → 0.673, but 1160 ms instead of 30 ms per query, and an agent benchmark showed no gain in answer quality. Exact identifiers lost ground (MRR 0.83 → 0.66). |
+| Dropping Hungarian and English stop words from the BM25 query | Neutral: section MRR 0.716 → 0.718 on the 52 wiki questions, 0.623 → 0.617 on the questions of this repository, where as many got worse as better. |
+| A higher vector weight for Hungarian sentences | 0.716 → 0.756 on the 52 wiki questions (×3) and 0.623 → 0.642 on this repository, but 0.491 → 0.475 on 26 diagram and relation questions that were not used to choose it. |
 | Returning every chunk of a found document | The agent reads more with `read_document` when it needs to; results list the other sections of the file instead. |
 | A separate graph/relations tool | On cross-document dependency questions, search + `grep(files_only)` scored the same as plain file tools, with fewer tokens. |

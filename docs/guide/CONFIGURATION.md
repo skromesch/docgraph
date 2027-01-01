@@ -105,7 +105,7 @@ Use it for folders that repeat the official pages: outdated copies stay searchab
 
 ### rrf
 
-`k` (60) flattens the difference between ranks; `bm25_weight` and `vector_weight` (1 and 1) shift the balance between the two lists.
+`k` (60) flattens the difference between ranks; `bm25_weight` and `vector_weight` (1 and 1) shift the balance between the two lists. `identifier_bm25_weight` (5) multiplies `bm25_weight` when the query is an identifier; 1 turns that off.
 
 ## convert
 

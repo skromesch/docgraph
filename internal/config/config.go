@@ -49,6 +49,8 @@ type RRF struct {
 	K            int     `yaml:"k"`
 	BM25Weight   float64 `yaml:"bm25_weight"`
 	VectorWeight float64 `yaml:"vector_weight"`
+	// multiplies bm25_weight when the query is an identifier (path_weights, X-Company-Id); 1 = off
+	IdentifierBM25Weight float64 `yaml:"identifier_bm25_weight"`
 }
 
 type Search struct {
@@ -104,7 +106,7 @@ func Default() Config {
 		Search: Search{
 			Mode: "hybrid", TopK: 10, BM25Candidates: 30, VectorCandidates: 30, DedupSections: true,
 			BM25: BM25{HeadingWeight: 5, HeadingPathWeight: 3, ContentWeight: 1, MinTermLen: 1},
-			RRF:  RRF{K: 60, BM25Weight: 1, VectorWeight: 1},
+			RRF:  RRF{K: 60, BM25Weight: 1, VectorWeight: 1, IdentifierBM25Weight: 5},
 		},
 	}
 }
