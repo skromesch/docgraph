@@ -81,3 +81,19 @@ Retrieval metrics do not show whether an agent answers better. The same wiki was
 | 10 cross-document dependency questions | 2.00 | 28.6k | 2.00 | 40.8k |
 
 DocGraph answered at least as well with roughly half the tokens and fewer turns, and cited the expected documents more often on diagram questions (81% vs 56%).
+
+### Shorter responses (2027-01-01)
+
+An agent pays for a tool response again on every later step, and for the instructions and tool schemas on every step. Three changes were measured together: text for the best 3 blocks only and one line for the other hits, the 4 nearest sibling sections instead of the first 8, and shorter instructions and schemas. Same 20 text questions, model (`sonnet`), index and judge; one run per question.
+
+| Mean per question | before | after |
+|---|---|---|
+| Score (0-2) | 2.00 | 2.00 |
+| Total tokens | 21,867 | 16,464 (-25%) |
+| New input tokens | 7,489 | 4,216 |
+| Turns | 2.80 | 2.80 |
+| Estimated API cost | $0.040 | $0.026 (-35%) |
+
+19 of the 20 questions became cheaper. The mean saving is 5,400 tokens, 95% interval 3,100 to 7,700. The diagram and dependency questions were not repeated.
+
+A first version of the shorter instructions left out that pages are written in two languages. Agents then searched in Hungarian only, and one question fell from 2 to 1 in all 5 runs. The sentence is back, and a test guards it. Rerun this benchmark after any change to the instructions: the retrieval metrics do not show such a loss.

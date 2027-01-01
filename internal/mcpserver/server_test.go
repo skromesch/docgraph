@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,5 +77,40 @@ func TestMCPTools(t *testing.T) {
 	}
 	if out := call("grep", map[string]any{"pattern": "ALM", "ignore_case": false}); !strings.HasPrefix(out, "No lines match") {
 		t.Fatalf("grep case-sensitive: %q", out)
+	}
+}
+
+// The agent re-reads the instructions and the tool schemas on every step.
+func TestFixedTextStaysShort(t *testing.T) {
+	db, _ := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	defer db.Close()
+	ct, st := mcp.NewInMemoryTransports()
+	ctx := context.Background()
+	if _, err := Build(service.New(db, config.Default(), ""), "test").Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	tools, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(tools.Tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(Instructions) + len(raw); n > 3500 {
+		t.Errorf("instructions %d + tools %d = %d characters, want at most 3500", len(Instructions), len(raw), n)
+	}
+}
+
+// Measured: without this sentence agents search in one language only and miss
+// the pages written in the other.
+func TestInstructionsAskForBothLanguages(t *testing.T) {
+	if !strings.Contains(Instructions, "some pages are in English, others in Hungarian: search in both languages") {
+		t.Error("the instructions do not ask for a search in both languages")
 	}
 }

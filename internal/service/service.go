@@ -4,8 +4,10 @@
 package service
 
 import (
+	"cmp"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -38,7 +40,7 @@ var ConfidenceText = map[string]string{
 const (
 	MaxTopK      = 20
 	MaxReadLines = 400
-	MaxSiblings  = 8
+	MaxSiblings  = 4
 	ModelWait    = 90 * time.Second
 	SyncInterval = 5 * time.Second // auto-sync at most this often (a check is a stat() per file)
 )
@@ -241,9 +243,13 @@ func (s *Service) search(query, mode string, topK int, expand string) string {
 	for _, sp := range spans {
 		shown[sp.doc] = append(shown[sp.doc], sp.full)
 	}
+	full := len(spans)
+	if n := s.Cfg.Search.FullHits; n > 0 && expand != ExpandNone {
+		full = min(full, n)
+	}
 	seen := map[string]bool{}
-	blocks := make([]string, len(spans))
-	for i, b := range s.renderSpans(spans) {
+	blocks := make([]string, full)
+	for i, b := range s.renderSpans(spans[:full]) {
 		blocks[i] = b.String()
 		if !seen[b.Path] {
 			seen[b.Path] = true
@@ -251,6 +257,14 @@ func (s *Service) search(query, mode string, topK int, expand string) string {
 				blocks[i] += "\n\n(Other sections in this file: " + others + ")"
 			}
 		}
+	}
+	if full < len(spans) {
+		lines := make([]string, 0, len(spans)-full)
+		for _, sp := range spans[full:] {
+			seen[sp.doc] = true
+			lines = append(lines, sp.pointer())
+		}
+		blocks = append(blocks, "More hits (read with read_document):\n"+strings.Join(lines, "\n"))
 	}
 	if mode != "hybrid" {
 		return strings.Join(blocks, "\n\n---\n\n")
@@ -274,8 +288,8 @@ func (s *Service) search(query, mode string, topK int, expand string) string {
 	return head + "\n\n" + strings.Join(blocks, "\n\n---\n\n")
 }
 
-// otherSections lists sibling sections not in the results, so the agent knows
-// what it has not seen (e.g. the Backup step next to a retrieved Restore step).
+// otherSections lists the sibling sections nearest to the results, so the agent
+// knows what it has not seen (e.g. the Backup step next to a retrieved Restore step).
 func (s *Service) otherSections(docPath string, shown [][2]int) string {
 	rows, err := s.DB.Conn.Query("SELECT c.heading_path, MIN(c.start_line), MAX(c.end_line) FROM chunks c "+
 		"JOIN documents d ON d.id = c.document_id WHERE d.path = ? "+
@@ -284,7 +298,11 @@ func (s *Service) otherSections(docPath string, shown [][2]int) string {
 		return ""
 	}
 	defer rows.Close()
-	var items []string
+	type sibling struct {
+		text        string
+		start, dist int
+	}
+	var items []sibling
 	for rows.Next() {
 		var hp string
 		var a, b int
@@ -293,7 +311,11 @@ func (s *Service) otherSections(docPath string, shown [][2]int) string {
 			continue
 		}
 		parts := strings.Split(hp, " > ")
-		items = append(items, fmt.Sprintf("%s (%d-%d)", parts[len(parts)-1], a, b))
+		dist := math.MaxInt
+		for _, r := range shown {
+			dist = min(dist, max(r[0]-b, a-r[1], 0))
+		}
+		items = append(items, sibling{fmt.Sprintf("%s (%d-%d)", parts[len(parts)-1], a, b), a, dist})
 	}
 	if len(items) == 0 {
 		return ""
@@ -301,9 +323,15 @@ func (s *Service) otherSections(docPath string, shown [][2]int) string {
 	more := ""
 	if len(items) > MaxSiblings {
 		more = fmt.Sprintf(", +%d more", len(items)-MaxSiblings)
+		slices.SortStableFunc(items, func(x, y sibling) int { return cmp.Compare(x.dist, y.dist) })
 		items = items[:MaxSiblings]
+		slices.SortStableFunc(items, func(x, y sibling) int { return cmp.Compare(x.start, y.start) })
 	}
-	return strings.Join(items, "; ") + more
+	texts := make([]string, len(items))
+	for i, it := range items {
+		texts[i] = it.text
+	}
+	return strings.Join(texts, "; ") + more
 }
 
 func (s *Service) readDocument(p string, startLine, endLine int) string {

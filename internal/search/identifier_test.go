@@ -9,8 +9,8 @@ import (
 func TestIsIdentifierQuery(t *testing.T) {
 	for q, want := range map[string]bool{
 		"X-Company-Id":              true,
-		"user_account_id":          true,
-		"maxUploadSize":      true,
+		"user_account_id":           true,
+		"maxUploadSize":             true,
 		"realm_access.roles":        true,
 		"--keyword-only":            true,
 		"/api/v1/items":             true,

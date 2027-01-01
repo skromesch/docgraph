@@ -74,6 +74,10 @@ Default `hybrid`. The mode of `docgraph search` without `-m`. The MCP server doe
 
 Default 10, for the command line. The MCP `search` tool has its own default, 8.
 
+### full_hits
+
+Default 3. How many blocks of an MCP search come with their text; the rest is one line each, which saves tokens. 0 returns the text of all of them. It does not affect the command line or `expand=none`.
+
 ### bm25_candidates
 
 Default 30. How many keyword hits enter the fusion.

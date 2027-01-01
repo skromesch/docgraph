@@ -255,12 +255,21 @@ type Block struct {
 	Tokens     int    // of Text
 }
 
-func (b Block) String() string {
-	ranks := make([]string, len(b.Ranks))
-	for i, r := range b.Ranks {
-		ranks[i] = fmt.Sprint(r)
+func rankList(ranks []int) string {
+	out := make([]string, len(ranks))
+	for i, r := range ranks {
+		out[i] = fmt.Sprint(r)
 	}
-	out := fmt.Sprintf("[%s] %s:%d-%d\nSection: %s\n\n%s", strings.Join(ranks, ", "), b.Path, b.Start, b.End, b.Section, b.Text)
+	return strings.Join(out, ", ")
+}
+
+// pointer names a span in one line, without its text.
+func (sp span) pointer() string {
+	return fmt.Sprintf("[%s] %s:%d-%d | %s", rankList(sp.ranks), sp.doc, sp.full[0], sp.full[1], sp.section)
+}
+
+func (b Block) String() string {
+	out := fmt.Sprintf("[%s] %s:%d-%d\nSection: %s\n\n%s", rankList(b.Ranks), b.Path, b.Start, b.End, b.Section, b.Text)
 	if b.Note != "" {
 		out += "\n\n" + b.Note
 	}

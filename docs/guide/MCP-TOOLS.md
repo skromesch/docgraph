@@ -11,7 +11,7 @@ The server offers four read-only tools. All of them return plain text, and all o
 | `top_k` | 8 | number of sections, at most 20 |
 | `expand` | section | `none`, `section`, `parent` or `neighbors` |
 
-A block starts with its ranks and its place, `[1] Docs/Api.md:10-24`, followed by the heading path and the text. The first block of each file also names the other sections of that file with their lines. One block is at most about 1500 tokens, and the whole response about 8000.
+A block starts with its ranks and its place, `[1] Docs/Api.md:10-24`, followed by the heading path and the text. The first three blocks come with their text; the other hits follow as one line each (`[4] Docs/Api.md:30-41 | API > Errors`), to be read with `read_document`. `search.full_hits` changes the number, and `expand=none` returns the text of every hit. The first block of each file also names the four nearest other sections of that file with their lines. One block is at most about 1500 tokens, and the whole response about 8000.
 
 A hybrid response starts with a confidence line. When it is missing, the answer came from keyword search alone: the model is absent or still loading.
 

@@ -72,7 +72,7 @@ Add `--scope user` to register it for every project. The menu prints the same co
 
 | Tool | Purpose |
 |---|---|
-| `search(query, mode="hybrid", top_k=8, expand="section")` | top sections as `path:start-end`, heading path and text; in hybrid mode a confidence label (`high` / `medium` / `low`) and up to 3 related PlantUML/Mermaid diagrams. `expand` sets what a hit returns: `section` (the whole section, also when the chunker split it), `parent` (plus the parent's introduction), `neighbors` (the chunks before and after) or `none` (the matching chunk). Hits of one section merge into one block; blocks are capped at ~1500 tokens (8000 per response) and say which lines to read when cut |
+| `search(query, mode="hybrid", top_k=8, expand="section")` | the best 3 sections as `path:start-end`, heading path and text, the other hits in one line each (`search.full_hits`); in hybrid mode a confidence label (`high` / `medium` / `low`) and up to 3 related PlantUML/Mermaid diagrams. `expand` sets what a hit returns: `section` (the whole section, also when the chunker split it), `parent` (plus the parent's introduction), `neighbors` (the chunks before and after) or `none` (the matching chunk). Hits of one section merge into one block; blocks are capped at ~1500 tokens (8000 per response) and say which lines to read when cut |
 | `read_document(path, start_line=1, end_line=None)` | an indexed file or a line range of it (max 400 lines per call) |
 | `list_documents(path_glob="*")` | `path \| title \| sections` |
 | `grep(pattern, regex=False, path_glob="*", ignore_case=True, max_results=50, files_only=False)` | lines containing a substring or RE2 regex, grouped by file; `files_only` lists every matching file with its match count |
@@ -144,6 +144,7 @@ search:
   top_k: 10
   bm25_candidates: 30
   vector_candidates: 30
+  full_hits: 3              # MCP search: blocks returned with text, the rest is one line each; 0 = all
   dedup_sections: true      # one hit per section: parts of a split section do not fill top_k
   path_weights: {}          # score multipliers by path prefix, longest prefix wins, e.g.
                             # {"Archive/": 0.5, "Drafts/": 0.85}: rank them below the official pages

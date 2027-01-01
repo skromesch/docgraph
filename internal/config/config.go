@@ -62,8 +62,10 @@ type Search struct {
 	// score multipliers by document path prefix (longest prefix wins, default 1),
 	// e.g. {"Mellékletek/": 0.7} ranks archived pages below the official ones
 	PathWeights map[string]float64 `yaml:"path_weights"`
-	BM25        BM25               `yaml:"bm25"`
-	RRF         RRF                `yaml:"rrf"`
+	// MCP search: how many blocks come with their text, the rest is one line each; 0 = all
+	FullHits int  `yaml:"full_hits"`
+	BM25     BM25 `yaml:"bm25"`
+	RRF      RRF  `yaml:"rrf"`
 }
 
 type Convert struct {
@@ -104,7 +106,7 @@ func Default() Config {
 		},
 		Embedding: Embedding{Model: "intfloat/multilingual-e5-base", Backend: "onnx-fp16", BatchSize: 32},
 		Search: Search{
-			Mode: "hybrid", TopK: 10, BM25Candidates: 30, VectorCandidates: 30, DedupSections: true,
+			Mode: "hybrid", TopK: 10, BM25Candidates: 30, VectorCandidates: 30, DedupSections: true, FullHits: 3,
 			BM25: BM25{HeadingWeight: 5, HeadingPathWeight: 3, ContentWeight: 1, MinTermLen: 1},
 			RRF:  RRF{K: 60, BM25Weight: 1, VectorWeight: 1, IdentifierBM25Weight: 5},
 		},
